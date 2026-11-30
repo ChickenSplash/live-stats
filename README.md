@@ -39,16 +39,27 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then
   every statistic they have
-- **Map** (`/map`): placeholder for BlueMap, which will be served at `/map/` and shown in an
+- **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
+
+## The map
+
+BlueMap runs as a mod on the Minecraft server and renders into its webroot
+(`<server>/bluemap/web`). That folder is pushed here like the stats and served as static files;
+`gzip_static` serves the gzipped hires tiles and missing tiles answer 204. Only the live data
+(`/map/maps/<map>/live/`: player positions, markers, and the update stream) is proxied to
+BlueMap's own web server on the PC (`BLUEMAP_URL`). While the PC is off the map still works,
+showing nobody online. BlueMap needs `unsafe-eval` and inline styles, so `/map/` has its own,
+looser policy (`docker/map-headers.conf`); the stats pages keep the strict one.
 
 ## Local development
 
 ```
 npm install
 npm run collect -- --server … --jar …               # fills dev/data
+rsync -a <server>/bluemap/web/ dev/map/              # optional: a copy of the map
 docker compose -f dev/docker-compose.yml up -d --build   # production image on localhost:8097
-npm run dev                                          # Vite, proxies /data/ to :8097
+npm run dev                                          # Vite, proxies /data/ and /map/ to :8097
 npx playwright test                                  # against :8097, Chromium, Firefox, phone
 ```
 
@@ -56,5 +67,6 @@ npx playwright test                                  # against :8097, Chromium, 
 
 On the homelab, `~/homelab/mc-stats`: `docker compose up -d --build`. The container `mc-stats`
 sits on the `edge` network with no published port; the tunnel's public hostname
-`eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. `./data` is mounted read-only
-and kept current from the PC (collect, then rsync).
+`eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. `./sync/data` (stats) and
+`./sync/map` (BlueMap's webroot) are mounted read-only and kept current from the PC every five
+minutes (collect, then rsync with a key that can only write into `./sync`).
