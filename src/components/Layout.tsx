@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { useStats } from '../lib/data'
 import { formatAgo } from '../lib/format'
+import { LiveBadge } from './LiveBadge'
 
 export const ADDRESS = 'eeg.chickensplash.dpdns.org'
 
@@ -23,13 +24,16 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="text-xs tracking-wide text-dim uppercase">Season 8 · Survival</span>
           </span>
         </NavLink>
-        <nav className="flex gap-1.5" aria-label="Main">
-          {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className="tab">
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div className="flex flex-wrap items-center gap-3">
+          <LiveBadge />
+          <nav className="flex gap-1.5" aria-label="Main">
+            {NAV.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className="tab">
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
       </header>
 
       <main className="flex flex-1 flex-col gap-6">{children}</main>

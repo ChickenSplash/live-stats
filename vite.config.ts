@@ -11,6 +11,7 @@ export default defineConfig({
     proxy: {
       '/data/': stack,
       '/map/': stack,
+      '/status.json': stack,
     },
   },
 })

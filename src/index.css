@@ -1,11 +1,10 @@
 @import 'tailwindcss';
-@import '@fontsource/pixelify-sans/latin-500.css';
-@import '@fontsource/pixelify-sans/latin-700.css';
+@import '@fontsource/press-start-2p/latin-400.css';
 @import '@fontsource-variable/inter';
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-pixel: 'Pixelify Sans', ui-monospace, monospace;
+  --font-pixel: 'Press Start 2P', ui-monospace, monospace;
 
   /* Deepslate surfaces, darkest to lightest. */
   --color-ground: #111214;
@@ -60,9 +59,13 @@
     inset 0 -3px 0 rgb(0 0 0 / 0.3);
 }
 
+/* Press Start 2P draws big for its size, so it's scaled to sit with Inter, and it has one
+   weight: no faked bold. */
 @utility pixel {
   font-family: var(--font-pixel);
-  letter-spacing: 0.02em;
+  font-size-adjust: 0.58;
+  font-synthesis: none;
+  line-height: 1.3;
 }
 
 /* The pixel font is for headings: its digits are too easy to misread (8 and S, 1 and 7). */
@@ -84,6 +87,21 @@
   &[aria-selected='true'] {
     @apply border-grass bg-raised text-ink;
     box-shadow: inset 0 -3px 0 var(--color-grass-dim);
+  }
+}
+
+/* A slow blink, like a cursor, for anything live. */
+@utility live-dot {
+  animation: live-blink 2s steps(1) infinite;
+}
+@keyframes live-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
   }
 }
 

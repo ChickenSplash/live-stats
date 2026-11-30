@@ -59,3 +59,17 @@ test('the map tab works without stats', async ({ page }) => {
   await page.goto('/map')
   await expect(page.getByTitle('3D map of the world')).toHaveAttribute('src', '/map/')
 })
+
+test('the live badge shows whether the server is up', async ({ page }) => {
+  await page.route('/status.json', (route) => route.fulfill({ json: { online: false } }))
+  await page.goto('/')
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+
+  await page.unroute('/status.json')
+  await page.route('/status.json', (route) =>
+    route.fulfill({ json: { players: [{ uuid: '00000000-0000-0000-0000-000000000000', name: 'Someone' }] } }),
+  )
+  await page.reload()
+  await expect(page.getByText('Online', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 playing')).toBeVisible()
+})

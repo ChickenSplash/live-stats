@@ -8,7 +8,7 @@ get this site through the Cloudflare tunnel).
 
 - React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query
 - nginx serves the build and the collected data. No back end.
-- Pixelify Sans for headings, Inter for everything else (numbers included: the pixel font's
+- Press Start 2P for headings, Inter for everything else (numbers included: the pixel font's
   digits are too easy to misread)
 
 ## Where the data comes from
@@ -39,6 +39,9 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then
   every statistic they have
+- **Live badge** (header): `/status.json` is BlueMap's overworld player list (every visible
+  online player, those in other dimensions marked foreign), or `{"online":false}` while
+  BlueMap, and so the server, is unreachable. Polled every 30 s; online players also get a dot.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
 

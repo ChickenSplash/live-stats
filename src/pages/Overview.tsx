@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Head } from '../components/Head'
 import { CopyAddress } from '../components/Layout'
+import { OnlineDot } from '../components/LiveBadge'
 import { Rank } from '../components/Rank'
 import { Section } from '../components/Section'
 import { ranking, value, type Stats } from '../lib/data'
@@ -42,7 +43,10 @@ export function Overview({ stats }: { stats: Stats }) {
               >
                 <Head player={player} className="size-12" />
                 <span className="min-w-0 flex-1">
-                  <span className="pixel block truncate text-lg">{player.name}</span>
+                  <span className="pixel flex items-center gap-2 text-xl">
+                    <span className="truncate">{player.name}</span>
+                    <OnlineDot uuid={player.uuid} />
+                  </span>
                   <span className="block text-xs text-faint">Seen {formatAgo(new Date(player.updatedAt))}</span>
                 </span>
                 <span className="text-right">

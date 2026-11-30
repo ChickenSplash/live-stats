@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
+import { OnlineDot } from '../components/LiveBadge'
 import { Rank } from '../components/Rank'
 import { Notice } from '../components/Section'
 import { categories } from '../lib/categories'
@@ -39,7 +40,10 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
       <section className="panel flex flex-wrap items-center gap-5 p-5 sm:p-6">
         <Head player={player} className="size-20 border-2 border-edge sm:size-24" />
         <div className="min-w-0 flex-1">
-          <h1 className="pixel truncate text-4xl font-bold">{player.name}</h1>
+          <h1 className="pixel flex items-center gap-3 text-4xl font-bold sm:text-5xl">
+            <span className="truncate">{player.name}</span>
+            <OnlineDot uuid={player.uuid} />
+          </h1>
           <p className="mt-1 text-sm text-dim">
             Seen {formatAgo(new Date(player.updatedAt))}
             {playTimePlace > 0 && ` · #${playTimePlace} of ${stats.players.length} by play time`}
