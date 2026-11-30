@@ -8,7 +8,7 @@ get this site through the Cloudflare tunnel).
 
 - React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query
 - nginx serves the build and the collected data. No back end.
-- Press Start 2P for headings, Inter for everything else (numbers included: the pixel font's
+- Monocraft (a Minecraft-style font, in `src/fonts` under the OFL) for headings, Inter for everything else (numbers included: the pixel font's
   digits are too easy to misread)
 
 ## Where the data comes from
