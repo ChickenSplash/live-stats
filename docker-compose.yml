@@ -5,9 +5,14 @@ services:
     hostname: mc-stats
     networks: [edge]
     restart: unless-stopped
+    environment:
+      # BlueMap's own web server, on the PC with the Minecraft server: live player markers only.
+      BLUEMAP_URL: http://192.168.1.84:8100
     volumes:
-      # Kept current by the PC (scripts/collect.mjs, then rsync).
-      - ./data:/srv/data:ro
+      # Kept current by the PC (~/.local/bin/mc-stats-sync): stats from scripts/collect.mjs
+      # and BlueMap's rendered webroot.
+      - ./sync/data:/srv/data:ro
+      - ./sync/map:/srv/www/map:ro
 
 networks:
   # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.

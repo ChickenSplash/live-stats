@@ -57,5 +57,5 @@ test('unknown pages and players say so', async ({ page }) => {
 test('the map tab works without stats', async ({ page }) => {
   await page.route('/data/stats.json', (route) => route.fulfill({ status: 500 }))
   await page.goto('/map')
-  await expect(page.getByText('Map coming soon')).toBeVisible()
+  await expect(page.getByTitle('3D map of the world')).toHaveAttribute('src', '/map/')
 })

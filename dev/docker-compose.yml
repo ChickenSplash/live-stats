@@ -1,5 +1,6 @@
 # The production image on http://localhost:8097, serving dev/data (fill it with
-# `npm run collect -- --server ... --jar ...`, see the README). `npm run dev` proxies /data/ here.
+# `npm run collect -- --server ... --jar ...`, see the README) and, if present, a copy of
+# BlueMap's webroot in dev/map. `npm run dev` proxies /data/ and /map/ here.
 #
 #   docker compose -f dev/docker-compose.yml up -d --build
 name: mc-stats-dev
@@ -8,7 +9,11 @@ services:
   mc-stats:
     build: ..
     image: mc-stats:dev
+    environment:
+      # The Minecraft server's BlueMap on this PC, reached through Docker Desktop.
+      BLUEMAP_URL: http://host.docker.internal:8100
     ports:
       - '127.0.0.1:8097:80'
     volumes:
       - ./data:/srv/data:ro
+      - ./map:/srv/www/map:ro

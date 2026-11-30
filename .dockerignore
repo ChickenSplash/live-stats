@@ -2,6 +2,7 @@ node_modules
 dist
 .git
 dev/data
-data
+dev/map
+sync
 test-results
 playwright-report

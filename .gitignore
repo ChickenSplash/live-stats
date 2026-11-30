@@ -3,9 +3,10 @@ dist
 *.local
 *.log
 
-# Collected from the server and the Minecraft jar (scripts/collect.mjs): player data and Mojang's assets
+# Synced from the server: player data, Mojang's assets and the rendered map
 dev/data
-data
+dev/map
+sync
 
 # Playwright
 test-results

@@ -6,6 +6,7 @@ COPY . .
 RUN npm run build
 
 FROM nginx:alpine
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
+ENV NGINX_ENVSUBST_FILTER=^BLUEMAP_
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
+COPY docker/security-headers.conf docker/map-headers.conf /etc/nginx/snippets/
 COPY --from=build /app/dist /usr/share/nginx/html
