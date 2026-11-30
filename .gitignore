@@ -1,0 +1,12 @@
+node_modules
+dist
+*.local
+*.log
+
+# Collected from the server and the Minecraft jar (scripts/collect.mjs): player data and Mojang's assets
+dev/data
+data
+
+# Playwright
+test-results
+playwright-report

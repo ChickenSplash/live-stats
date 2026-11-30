@@ -1,0 +1,16 @@
+services:
+  mc-stats:
+    build: .
+    container_name: mc-stats
+    hostname: mc-stats
+    networks: [edge]
+    restart: unless-stopped
+    volumes:
+      # Kept current by the PC (scripts/collect.mjs, then rsync).
+      - ./data:/srv/data:ro
+
+networks:
+  # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.
+  edge:
+    name: edge
+    external: true

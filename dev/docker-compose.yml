@@ -1,0 +1,14 @@
+# The production image on http://localhost:8097, serving dev/data (fill it with
+# `npm run collect -- --server ... --jar ...`, see the README). `npm run dev` proxies /data/ here.
+#
+#   docker compose -f dev/docker-compose.yml up -d --build
+name: mc-stats-dev
+
+services:
+  mc-stats:
+    build: ..
+    image: mc-stats:dev
+    ports:
+      - '127.0.0.1:8097:80'
+    volumes:
+      - ./data:/srv/data:ro
