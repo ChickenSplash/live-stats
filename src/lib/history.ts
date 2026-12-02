@@ -10,7 +10,7 @@ export type Gains = { hours: [number, string, number][]; caughtUp: number[]; sin
 
 export const PERIODS = [
   { id: '24h', label: 'Last 24 hours', ms: DAY, by: ['hour'] },
-  { id: '7d', label: 'Last 7 days', ms: 7 * DAY, by: ['day', 'hour'] },
+  { id: '7d', label: 'Last 7 days', ms: 7 * DAY, by: ['hour', 'day'] },
   { id: '30d', label: 'Last 30 days', ms: 30 * DAY, by: ['day', 'week'] },
   { id: '90d', label: 'Last 90 days', ms: 90 * DAY, by: ['week', 'day'] },
   { id: 'all', label: 'Since recording began', ms: Infinity, by: ['week', 'day'] },

@@ -194,8 +194,6 @@ test('the activity page graphs a statistic over time and pages through the feed'
   await expect(history.getByRole('img', { name: /Bar chart/ })).toBeVisible()
   await history.getByRole('button', { name: /Alex/ }).click()
   await expect(history.getByText('65', { exact: true }).first()).toBeVisible()
-  await history.getByText('Show as a table').click()
-  await expect(history.getByRole('table')).toContainText('25')
 
   const feed = page.locator('section', { hasText: 'Everything that happened' }).last()
   await expect(feed.getByRole('listitem')).toHaveCount(51)
@@ -213,9 +211,13 @@ test('the history dropdowns are the site\'s own and choose from the keyboard too
   await page.goto('/activity?cat=mined&stat=minecraft:stone')
   await expect(page.locator('select')).toHaveCount(0)
 
+  // A week by the hour unless told otherwise.
+  await expect(page.getByRole('button', { name: /^Period/ })).toHaveText(/Last 7 days/)
+  await expect(page.getByRole('button', { name: /^Each bar is/ })).toHaveText(/Per hour/)
   await page.getByRole('button', { name: /^Period/ }).click()
   await page.getByRole('option', { name: 'Last 30 days' }).click()
   await expect(page).toHaveURL(/period=30d/)
+  await expect(page.getByRole('button', { name: /^Each bar is/ })).toHaveText(/Per day/)
   await expect(page.getByRole('listbox')).toHaveCount(0)
 
   const each = page.getByRole('button', { name: /^Each bar is/ })

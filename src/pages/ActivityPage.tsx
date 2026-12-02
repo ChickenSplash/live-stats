@@ -178,44 +178,10 @@ function History({ stats }: { stats: Stats }) {
                     </li>
                   ))}
                 </ul>
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-dim hover:text-ink">Show as a table</summary>
-                  <div className="mt-2 max-h-80 overflow-auto">
-                    <table className="w-full text-left">
-                      <thead className="text-xs text-dim">
-                        <tr>
-                          <th className="py-1 pr-3 font-normal">When</th>
-                          {chart.series.map((s) => (
-                            <th key={s.id} className="px-2 py-1 text-right font-normal">
-                              {s.name}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {chart.bars.map((bar) => (
-                          <tr key={bar.title} className="border-t border-edge">
-                            <th className="py-1 pr-3 font-normal whitespace-nowrap">{bar.title}</th>
-                            {bar.values.map((n, i) => (
-                              <td key={chart.series[i].id} className="num px-2 py-1 text-right">
-                                {n > 0 ? format(n) : ''}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
               </>
             )}
 
-            <p className="text-xs text-faint">
-              {data!.estimatedBefore
-                ? `Recorded as it happens since ${bucketLabel(data!.estimatedBefore, 'hour', true)}. Before that the game only kept totals, so those are spread over the hours each player was online: an estimate.`
-                : `Recording since ${bucketLabel(data!.since, 'hour', true)}: the game only keeps totals, so nothing earlier can be shown.`}
-              {chart.marked && ' ▲ includes what was gained while the site had lost sight of the server.'}
-            </p>
+            {chart.marked && <p className="text-xs text-faint">▲ includes what was gained while the site had lost sight of the server.</p>}
           </>
         )}
       </div>
