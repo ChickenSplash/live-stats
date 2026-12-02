@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { OnlineDot } from '../components/LiveBadge'
+import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
 import { Notice } from '../components/Section'
 import { categories } from '../lib/categories'
@@ -61,7 +62,9 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
                 {h.label}
                 {p > 0 && <Rank place={p} className="h-6 min-w-6 text-xs" />}
               </dt>
-              <dd className="num text-2xl">{h.format(n)}</dd>
+              <dd className="num text-2xl">
+                <Num key={player.uuid}>{h.format(n)}</Num>
+              </dd>
             </Link>
           )
         })}
@@ -92,7 +95,9 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
                   >
                     {category.kind !== 'stat' && <Icon src={stats.icon(category.kind, id)} className="size-7" />}
                     <span className="min-w-0 flex-1 truncate text-sm">{label(id)}</span>
-                    <span className="num">{formatStat(id, n)}</span>
+                    <Num key={`${player.uuid}/${category.id}`} className="num">
+                      {formatStat(id, n)}
+                    </Num>
                     <Rank place={place((p) => value(p, category.id, id))} className="h-6 min-w-6 text-xs" />
                   </Link>
                 </li>

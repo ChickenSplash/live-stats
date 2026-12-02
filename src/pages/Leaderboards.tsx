@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
+import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
 import { Notice } from '../components/Section'
 import { categories, type Category } from '../lib/categories'
@@ -50,6 +51,8 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
   const shown = list.filter((e) => label(e.id).toLowerCase().includes(filter.trim().toLowerCase()))
   const rows = ranking(stats.players, (p) => (selected ? value(p, category.id, selected) : total(p, category.id)))
   const format = (n: number) => (selected ? formatStat(selected, n) : formatCount(n))
+  // Which statistic the numbers are for: choosing another one isn't a live change.
+  const slot = `${category.id}/${selected}`
   const top = rows[0]?.value ?? 0
 
   if (list.length === 0) return <Notice title="Nothing here yet">No player has a {category.name.toLowerCase()} statistic so far.</Notice>
@@ -73,7 +76,7 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
           )}
           {shown.map((e) => (
             <StatLink
-              key={e.id}
+              key={`${category.id}/${e.id}`}
               selected={selected === e.id}
               search={`?stat=${encodeURIComponent(e.id)}`}
               label={label(e.id)}
@@ -93,7 +96,7 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
           <div className="min-w-0">
             <h2 className="pixel truncate text-2xl">{selected ? label(selected) : all}</h2>
             <p className="text-sm text-dim">
-              {category.name} · server total {format(rows.reduce((s, r) => s + r.value, 0))}
+              {category.name} · server total <Num key={slot}>{format(rows.reduce((s, r) => s + r.value, 0))}</Num>
             </p>
           </div>
         </header>
@@ -113,7 +116,9 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
                   <span className="h-3 bg-ground max-sm:hidden">
                     <span className="blocks block h-full" style={{ width: `${Math.max(2, (row.value / top) * 100)}%` }} />
                   </span>
-                  <span className="num text-right text-lg">{format(row.value)}</span>
+                  <Num key={slot} className="num text-right text-lg">
+                    {format(row.value)}
+                  </Num>
                 </Link>
               </li>
             ))}
@@ -142,7 +147,7 @@ function StatLink(props: {
       >
         {props.showIcon && <Icon src={props.icon} />}
         <span className="min-w-0 flex-1 truncate">{props.label}</span>
-        <span className="text-xs text-faint">{props.format(props.total)}</span>
+        <Num className="text-xs text-faint">{props.format(props.total)}</Num>
       </Link>
     </li>
   )

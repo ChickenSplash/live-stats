@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Player } from '../lib/data'
 
 /** The front of a player's head, face plus hat layer, cut from their skin. */
-export function Head({ player, className = 'size-8' }: { player: Player; className?: string }) {
+export function Head({ player, className = 'size-8' }: { player: Pick<Player, 'uuid' | 'name'>; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [missing, setMissing] = useState(false)
 

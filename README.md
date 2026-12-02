@@ -45,6 +45,10 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   leaves and each second's changed numbers. The page lays those over `stats.json`, and the
   header badge and the dots on online players come from it too: the stream being open is what
   "online" means. While the server is down nginx answers 204 and the page retries every 10 s.
+  Numbers flash green when they change (`Num`), and the overview's Live Activity feed lists
+  what has happened since the page opened: joins, leaves and each gain in a statistic, with
+  the constant or repeated ones (play time, jumps, tool use, pick-ups) left out and all
+  distances added up as "Travelled".
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
 

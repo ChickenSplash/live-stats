@@ -61,8 +61,10 @@ test('the map tab works without stats', async ({ page }) => {
 })
 
 /** What nginx passes on from the live-stats mod: one snapshot, then the stream ends. */
-function stream(players: object[]) {
-  return { contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({ players })}\n\n` }
+function stream(players: object[], update?: object) {
+  const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
+  const body = event('snapshot', { players }) + (update ? event('update', { players: update }) : '')
+  return { contentType: 'text/event-stream', body }
 }
 
 const someone = {
@@ -93,4 +95,22 @@ test('players online show the numbers from the live stream', async ({ page }) =>
   await expect(page.getByText('1,234,567')).toBeVisible()
   // A made-up player has no skin to load.
   expect(errors.filter((e) => !e.includes('404'))).toEqual([])
+})
+
+test('live activity lists what players online are doing', async ({ page }) => {
+  await page.route('/live/events', (route) => route.fulfill({ status: 204 }))
+  await page.goto('/')
+  await expect(page.getByText('The server is offline.')).toBeVisible()
+
+  // The page reconnects when the stream ends and gets the same again, so the count keeps growing.
+  const mined = { [someone.uuid]: { 'minecraft:mined': { 'minecraft:stone': 3 }, 'minecraft:custom': { 'minecraft:play_time': 1 } } }
+  await page.unroute('/live/events')
+  await page.route('/live/events', (route) => route.fulfill(stream([someone], mined)))
+  await page.reload()
+  const feed = page.locator('section', { hasText: 'Live Activity' }).last()
+  await expect(feed.getByText('Mined')).toBeVisible()
+  await expect(feed.getByText('Stone', { exact: true })).toBeVisible()
+  await expect(feed.getByText(/^×\d+$/)).toBeVisible()
+  // Play time ticking isn't news.
+  await expect(feed.getByRole('listitem')).toHaveCount(1)
 })

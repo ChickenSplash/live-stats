@@ -1,7 +1,9 @@
 import { Link } from 'react-router'
+import { LiveActivity } from '../components/Activity'
 import { Head } from '../components/Head'
 import { CopyAddress } from '../components/Layout'
 import { OnlineDot } from '../components/LiveBadge'
+import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
 import { Section } from '../components/Section'
 import { ranking, value, type Stats } from '../lib/data'
@@ -27,7 +29,9 @@ export function Overview({ stats }: { stats: Stats }) {
           {headlines.map((h) => (
             <Link key={h.label} to={h.to} className="flex flex-col gap-1 border-2 border-edge bg-raised p-3 transition-colors hover:border-edge-hi">
               <dt className="text-xs text-dim">{h.label}</dt>
-              <dd className="num text-2xl">{h.format(players.reduce((sum, p) => sum + h.score(p), 0))}</dd>
+              <dd className="num text-2xl">
+                <Num>{h.format(players.reduce((sum, p) => sum + h.score(p), 0))}</Num>
+              </dd>
             </Link>
           ))}
         </dl>
@@ -50,9 +54,9 @@ export function Overview({ stats }: { stats: Stats }) {
                   <span className="block text-xs text-faint">Seen {formatAgo(new Date(player.updatedAt))}</span>
                 </span>
                 <span className="text-right">
-                  <span className="num block">{playTime.format(playTime.score(player))}</span>
+                  <Num className="num block">{playTime.format(playTime.score(player))}</Num>
                   <span className="block text-xs text-faint">
-                    {formatCount(value(player, 'minecraft:custom', 'minecraft:deaths'))} deaths
+                    <Num>{formatCount(value(player, 'minecraft:custom', 'minecraft:deaths'))}</Num> deaths
                   </span>
                 </span>
               </Link>
@@ -70,6 +74,8 @@ export function Overview({ stats }: { stats: Stats }) {
           ))}
         </ul>
       </Section>
+
+      <LiveActivity stats={stats} />
     </>
   )
 }
@@ -88,7 +94,7 @@ function Podium({ stats, highlight }: { stats: Stats; highlight: Highlight }) {
               <Rank place={i + 1} />
               <Head player={row.player} className="size-6" />
               <span className="min-w-0 flex-1 truncate">{row.player.name}</span>
-              <span className="num">{highlight.format(row.value)}</span>
+              <Num className="num">{highlight.format(row.value)}</Num>
             </li>
           ))}
         </ol>
