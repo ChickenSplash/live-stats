@@ -2,16 +2,16 @@ import { Link } from 'react-router'
 import { LiveActivity } from '../components/Activity'
 import { Head } from '../components/Head'
 import { CopyAddress } from '../components/Layout'
-import { OnlineDot } from '../components/LiveBadge'
 import { Num } from '../components/Num'
+import { PlayerGrid } from '../components/PlayerCard'
 import { Rank } from '../components/Rank'
 import { Section } from '../components/Section'
-import { ranking, value, type Stats } from '../lib/data'
-import { formatAgo, formatCount } from '../lib/format'
-import { headlines, playTime, records, type Highlight } from '../lib/highlights'
+import { ranking, type Stats } from '../lib/data'
+import { headlines, records, type Highlight } from '../lib/highlights'
 
 export function Overview({ stats }: { stats: Stats }) {
   const { players } = stats
+  const online = players.filter((player) => player.online)
   return (
     <>
       <section className="panel grid gap-6 p-5 sm:p-6 lg:grid-cols-[1fr_1.4fr]">
@@ -37,33 +37,15 @@ export function Overview({ stats }: { stats: Stats }) {
         </dl>
       </section>
 
-      <Section title="Players">
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {players.map((player) => (
-            <li key={player.uuid}>
-              <Link
-                to={`/players/${player.name}`}
-                className="panel flex items-center gap-3 p-3 transition-colors hover:border-edge-hi"
-              >
-                <Head player={player} className="size-12" />
-                <span className="min-w-0 flex-1">
-                  <span className="pixel flex items-center gap-2 text-xl">
-                    <span className="truncate">{player.name}</span>
-                    <OnlineDot uuid={player.uuid} />
-                  </span>
-                  <span className="block text-xs text-faint">{player.online ? 'Online now' : `Seen ${formatAgo(new Date(player.seen))}`}</span>
-                </span>
-                <span className="text-right">
-                  <Num className="num block">{playTime.format(playTime.score(player))}</Num>
-                  <span className="block text-xs text-faint">
-                    <Num>{formatCount(value(player, 'minecraft:custom', 'minecraft:deaths'))}</Num> deaths
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <Section title="Online now" aside={<Link to="/players" className="text-sm text-grass hover:underline">All players</Link>}>
+        {online.length === 0 ? (
+          <p className="panel px-4 py-8 text-center text-sm text-faint">Nobody is on right now.</p>
+        ) : (
+          <PlayerGrid players={online} />
+        )}
       </Section>
+
+      <LiveActivity stats={stats} />
 
       <Section title="Records" aside={<Link to="/leaderboards" className="text-sm text-grass hover:underline">All leaderboards</Link>}>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -74,8 +56,6 @@ export function Overview({ stats }: { stats: Stats }) {
           ))}
         </ul>
       </Section>
-
-      <LiveActivity stats={stats} />
     </>
   )
 }

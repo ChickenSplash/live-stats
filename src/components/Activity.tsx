@@ -8,7 +8,7 @@ import { Icon } from './Icon'
 import { Num } from './Num'
 import { Section } from './Section'
 
-const SHOWN = 8
+const SHOWN = 10
 
 const VERBS: Record<string, string> = {
   'minecraft:mined': 'Mined',
@@ -28,7 +28,7 @@ export function LiveActivity({ stats }: { stats: Stats }) {
 
   let quiet
   if (!live.online) quiet = 'The server is offline.'
-  else if (live.activity.length === 0) quiet = playing === 0 ? 'Nobody is on right now.' : 'Waiting for someone to do something…'
+  else if (live.activity.length === 0) quiet = playing === 0 ? 'Nothing to show until someone joins.' : 'Waiting for someone to do something…'
 
   return (
     <Section title="Live Activity">

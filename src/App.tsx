@@ -7,6 +7,7 @@ import { MapPage } from './pages/MapPage'
 import { NotFound } from './pages/NotFound'
 import { Overview } from './pages/Overview'
 import { PlayerPage } from './pages/PlayerPage'
+import { Players } from './pages/Players'
 
 export default function App() {
   const { data: stats, isPending, isError } = useStats()
@@ -19,6 +20,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Overview stats={stats} />} />
         <Route path="/leaderboards/:category?" element={<Leaderboards stats={stats} />} />
+        <Route path="/players" element={<Players stats={stats} />} />
         <Route path="/players/:name" element={<PlayerPage stats={stats} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

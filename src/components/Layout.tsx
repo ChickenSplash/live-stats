@@ -8,6 +8,7 @@ export const ADDRESS = 'eeg.chickensplash.dpdns.org'
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
+  { to: '/players', label: 'Players', end: false },
   { to: '/leaderboards', label: 'Leaderboards', end: false },
   { to: '/map', label: 'Map', end: false },
 ]
@@ -26,7 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </NavLink>
         <div className="flex flex-wrap items-center gap-3">
           <LiveBadge />
-          <nav className="flex gap-1.5" aria-label="Main">
+          <nav className="flex flex-wrap gap-1.5" aria-label="Main">
             {NAV.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className="tab">
                 {item.label}

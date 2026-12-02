@@ -52,7 +52,9 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
 
 ## Pages
 
-- **Overview** (`/`): server totals, player cards, and podiums for a few records
+- **Overview** (`/`): server totals, whoever is online now, the Live Activity feed (the latest
+  10 entries), and podiums for a few records
+- **Players** (`/players`): everyone who has played, most played first, with a search
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then

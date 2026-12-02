@@ -41,16 +41,32 @@ test('overview lists players and records', async ({ page }) => {
   await serve(page, stream([steve, alex]))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
+  // Only whoever is on gets a card here; everyone is on the Players page.
   await expect(page.getByRole('link', { name: /Steve.*Online now/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Alex.*Seen 3 days ago/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Alex.*Seen/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible()
   await expect(page.getByText('Live from the server')).toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('a player card opens their page', async ({ page }) => {
+test('the players page lists everyone and searches by name', async ({ page }) => {
   await serve(page, stream([steve, alex]))
   await page.goto('/')
+  await page.getByRole('link', { name: 'Players', exact: true }).click()
+  await expect(page).toHaveURL('/players')
+  await expect(page.getByRole('link', { name: /Steve.*Online now/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Alex.*Seen 3 days ago/ })).toBeVisible()
+
+  await page.getByPlaceholder('Search 2 players').fill('ale')
+  await expect(page.getByRole('link', { name: /Steve/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /Alex/ })).toBeVisible()
+  await page.getByPlaceholder('Search 2 players').fill('zzz')
+  await expect(page.getByText('No match')).toBeVisible()
+})
+
+test('a player card opens their page', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
+  await page.goto('/players')
   await page.getByRole('link', { name: /Alex.*Seen/ }).click()
   await expect(page).toHaveURL('/players/Alex')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alex')
@@ -97,7 +113,7 @@ test('the live badge shows whether the server is up', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Offline', { exact: true })).toBeVisible()
   await expect(page.getByText(/Server offline · stats as of/)).toBeVisible()
-  await expect(page.getByRole('link', { name: /Steve.*Seen/ })).toBeVisible()
+  await expect(page.getByText('Nobody is on right now.')).toBeVisible()
 
   await page.unroute('/live/events')
   await serve(page, stream([steve, alex]))
