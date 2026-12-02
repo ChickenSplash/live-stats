@@ -126,6 +126,9 @@ function subscribe(notify: () => void) {
   }
 }
 
+/** Everyone as of this moment, for code that isn't a component. */
+export const playersNow = () => feed.live?.players ?? []
+
 export function useFeed(): Feed {
   return useSyncExternalStore(subscribe, () => feed)
 }

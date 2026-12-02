@@ -5,15 +5,15 @@ import { ActivityList } from '../components/Activity'
 import { BarChart, type Series } from '../components/BarChart'
 import { Num } from '../components/Num'
 import { Section } from '../components/Section'
+import { Select } from '../components/Select'
 import { categories } from '../lib/categories'
 import { entries, findCategory, type Stats } from '../lib/data'
 import { formatCount, formatStat } from '../lib/format'
-import { PERIODS, axisTicks, bucketLabel, bucketStart, bucketsBetween, useGains, type By } from '../lib/history'
+import { PERIODS, axisTicks, bucketLabel, bucketStart, bucketsBetween, totalOf, useGains, type By, type Gains } from '../lib/history'
 import { useLive, type Activity } from '../lib/live'
 
 const HOUR = 3_600_000
 const PAGE = 50
-const FIELD = 'border-2 border-edge bg-ground px-2.5 py-1.5 text-sm focus:border-grass focus:outline-none'
 
 // One hue per player, in this order, and the same player always gets the same one. Checked
 // against the panel colour for colour-blind separation; a ninth player and beyond share grey.
@@ -69,7 +69,15 @@ function History({ stats }: { stats: Stats }) {
 
     // By uuid, not by rank, so nobody changes colour when the order of play time does.
     const everyone = [...stats.players].sort((a, b) => a.uuid.localeCompare(b.uuid))
-    const present = new Set(data.hours.map(([, uuid]) => uuid))
+    // What the stream has added since the relay answered goes on this hour's bar. Not while the
+    // answer on screen is still the last statistic's, kept until the new one arrives.
+    const fresh = data.type === category.id && data.key === key
+    const since = everyone.flatMap((player): Gains['hours'] => {
+      const gained = fresh && player.uuid in data.base ? totalOf(player, category.id, key) - data.base[player.uuid] : 0
+      return gained > 0 ? [[to / HOUR - 1, player.uuid, gained]] : []
+    })
+    const hours = [...data.hours, ...since]
+    const present = new Set(hours.map(([, uuid]) => uuid))
     const series: Series[] = everyone
       .map((player, slot) => ({ id: player.uuid, name: player.name, colour: HUES[slot] }))
       .filter((s) => present.has(s.id) && s.colour)
@@ -83,7 +91,7 @@ function History({ stats }: { stats: Stats }) {
       marked: false,
     }))
     const totals = series.map(() => 0)
-    for (const [hour, uuid, amount] of data.hours) {
+    for (const [hour, uuid, amount] of hours) {
       const bar = bars[index.get(bucketStart(hour * HOUR, by)) ?? -1]
       const s = column.get(uuid) ?? series.length - 1
       if (!bar) continue
@@ -96,7 +104,7 @@ function History({ stats }: { stats: Stats }) {
     }
     const tallest = Math.max(0, ...bars.map((bar) => bar.values.reduce((sum, n) => sum + n, 0)))
     return { series, bars, totals, ticks: axisTicks(key, tallest), marked: bars.some((bar) => bar.marked) }
-  }, [data, asked, to, by, period.ms, stats.players, hidden, key])
+  }, [data, asked, to, by, period.ms, stats.players, hidden, key, category.id])
 
   const total = chart ? chart.totals.reduce((sum, n, i) => (hidden.has(chart.series[i].id) ? sum : sum + n), 0) : 0
   const toggle = (id: string) => setHidden((now) => new Set(now.has(id) ? [...now].filter((x) => x !== id) : [...now, id]))
@@ -105,47 +113,33 @@ function History({ stats }: { stats: Stats }) {
     <Section title="History">
       <div className="panel flex flex-col gap-4 p-4 sm:p-5">
         <div className="flex flex-wrap gap-2">
-          <label>
-            <span className="sr-only">Category</span>
-            <select className={FIELD} value={category.slug} onChange={(e) => set({ cat: e.target.value, stat: '' })}>
-              {categories.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0">
-            <span className="sr-only">Statistic</span>
-            <select className={`${FIELD} max-w-full`} value={key} onChange={(e) => set({ stat: e.target.value })}>
-              {all && <option value="">{all}</option>}
-              {list.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {stats.label(category.kind, e.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">Period</span>
-            <select className={FIELD} value={period.id} onChange={(e) => set({ period: e.target.value, by: '' })}>
-              {PERIODS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">Each bar is</span>
-            <select className={FIELD} value={by} onChange={(e) => set({ by: e.target.value })}>
-              {period.by.map((b) => (
-                <option key={b} value={b}>
-                  Per {b}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="Category"
+            value={category.slug}
+            options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+            onChange={(cat) => set({ cat, stat: '' })}
+          />
+          <Select
+            label="Statistic"
+            value={key}
+            options={[
+              ...(all ? [{ value: '', label: all }] : []),
+              ...list.map((e) => ({ value: e.id, label: stats.label(category.kind, e.id) })),
+            ]}
+            onChange={(stat) => set({ stat })}
+          />
+          <Select
+            label="Period"
+            value={period.id}
+            options={PERIODS.map((p) => ({ value: p.id, label: p.label }))}
+            onChange={(id) => set({ period: id, by: '' })}
+          />
+          <Select
+            label="Each bar is"
+            value={by}
+            options={period.by.map((b) => ({ value: b, label: `Per ${b}` }))}
+            onChange={(value) => set({ by: value })}
+          />
         </div>
 
         {isError ? (
@@ -258,19 +252,16 @@ function Feed({ stats }: { stats: Stats }) {
     <Section
       title="Everything that happened"
       aside={
-        <label>
-          <span className="sr-only">Whose activity</span>
-          <select className={FIELD} value={player} onChange={(e) => setPlayer(e.target.value)}>
-            <option value="">All players</option>
-            {[...stats.players]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((p) => (
-                <option key={p.uuid} value={p.uuid}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <Select
+          label="Whose activity"
+          align="right"
+          value={player}
+          options={[
+            { value: '', label: 'All players' },
+            ...[...stats.players].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ value: p.uuid, label: p.name })),
+          ]}
+          onChange={setPlayer}
+        />
       }
     >
       <ActivityList rows={rows} stats={stats} empty={older.isPending ? 'Loading…' : 'Nothing recorded yet.'} />

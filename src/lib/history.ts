@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { unit } from './format'
+import { playersNow, type Player } from './live'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -18,7 +19,17 @@ export const PERIODS = [
 export type By = 'hour' | 'day' | 'week'
 export type Period = (typeof PERIODS)[number]
 
-/** Hourly gains per player for one statistic, or for a whole type when key is empty. */
+/** A player's total for one statistic, or for a whole type when key is empty. */
+export function totalOf(player: Player, type: string, key: string) {
+  const of = player.stats[type] ?? {}
+  return key ? (of[key] ?? 0) : Object.values(of).reduce((sum, n) => sum + n, 0)
+}
+
+/**
+ * Hourly gains per player for one statistic, or for a whole type when key is empty. With them
+ * comes what everyone's total stood at when the answer arrived, so whatever the stream adds
+ * after that can be drawn straight away instead of waiting for the next time this asks.
+ */
 export function useGains(type: string, key: string, from: number, to: number) {
   return useQuery({
     queryKey: ['history', type, key, from, to],
@@ -27,7 +38,9 @@ export function useGains(type: string, key: string, from: number, to: number) {
       if (key) query.set('key', key)
       const response = await fetch(`/api/history?${query}`)
       if (!response.ok) throw new Error(`history: ${response.status}`)
-      return (await response.json()) as Gains
+      const gains = (await response.json()) as Gains
+      const base = Object.fromEntries(playersNow().map((p) => [p.uuid, totalOf(p, type, key)]))
+      return { ...gains, type, key, base }
     },
     // The current hour keeps filling.
     refetchInterval: 60_000,

@@ -205,3 +205,48 @@ test('the activity page graphs a statistic over time and pages through the feed'
   await expect(feed.getByRole('button', { name: 'Load older' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('the history dropdowns are the site\'s own and choose from the keyboard too', async ({ page }) => {
+  await page.route('**/api/history?*', (route) => route.fulfill({ json: { hours: [], caughtUp: [], since: Date.now() } }))
+  await page.route('**/api/activity?*', (route) => route.fulfill({ json: { rows: [] } }))
+  await serve(page, stream([steve, alex]))
+  await page.goto('/activity?cat=mined&stat=minecraft:stone')
+  await expect(page.locator('select')).toHaveCount(0)
+
+  await page.getByRole('button', { name: /^Period/ }).click()
+  await page.getByRole('option', { name: 'Last 30 days' }).click()
+  await expect(page).toHaveURL(/period=30d/)
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+
+  const each = page.getByRole('button', { name: /^Each bar is/ })
+  await expect(each).toHaveText(/Per day/)
+  await each.focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/by=week/)
+  await expect(each).toHaveText(/Per week/)
+
+  await page.getByRole('button', { name: /^Whose activity/ }).click()
+  await page.getByRole('option', { name: 'Alex' }).click()
+  await expect(page.getByRole('button', { name: /^Whose activity/ })).toHaveText(/Alex/)
+})
+
+test('the graph grows as the stream brings more, without asking again', async ({ page }) => {
+  const hour = Math.floor(Date.now() / 3_600_000)
+  let asked = 0
+  await page.route('**/api/history?*', (route) => {
+    asked++
+    return route.fulfill({ json: { hours: [[hour, steve.uuid, 40]], caughtUp: [], since: (hour - 200) * 3_600_000 } })
+  })
+  await page.route('**/api/activity?*', (route) => route.fulfill({ json: { rows: [] } }))
+  // The stream ends after each snapshot and the page reconnects: the second time, Steve has mined 7 more.
+  let opened = 0
+  const more = { ...steve, stats: { ...steve.stats, 'minecraft:mined': { 'minecraft:stone': 507, 'minecraft:dirt': 40 } } }
+  await page.route('/live/events', (route) => route.fulfill(stream([opened++ ? more : steve, alex])))
+  await page.goto('/activity?cat=mined&stat=minecraft:stone')
+  const history = page.locator('section', { hasText: 'History' }).first()
+  await expect(history.getByRole('button', { name: /Steve\s*40/ })).toBeVisible()
+  await expect(history.getByRole('button', { name: /Steve\s*47/ })).toBeVisible()
+  expect(asked).toBe(1)
+})
