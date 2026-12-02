@@ -152,3 +152,7 @@ docker exec live-stats-test rcon-cli player Bot spawn at 0 -60 0 facing 0 0 in m
 curl -N localhost:8111/events
 LIVE_STATS_URL=http://host.docker.internal:8111 docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
 ```
+
+## History from before recording began
+
+The relay began recording on 2 Dec 2026; the season began on 18 Nov. `relay/backfill.mjs` filled the gap once: each player's totals from before recording, spread over the hours the server's logs show them online (`scripts/sessions.mjs` reads the logs). So the graphs add up to the totals, and anything before `meta.estimated_before` in `history.db` is an estimate, which the page says. `--undo` removes it; the files as they were are in `before-backfill/` in the relay's volume.
