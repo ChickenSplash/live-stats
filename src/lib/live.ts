@@ -94,11 +94,9 @@ function connect() {
       return changes ? { ...player, stats: merge(player.stats, changes) } : player
     }),
   }))
-  // A new row goes on top; one that's still growing is replaced where it is.
+  // A new row, or one that has just grown, goes on top.
   on<Activity>('activity', (row, live) => ({
-    activity: live.activity.some((a) => a.id === row.id)
-      ? live.activity.map((a) => (a.id === row.id ? row : a))
-      : [row, ...live.activity].slice(0, KEPT),
+    activity: [row, ...live.activity.filter((a) => a.id !== row.id)].slice(0, KEPT),
   }))
   on<{ updated: number }>('offline', ({ updated }, live) => ({
     online: false,

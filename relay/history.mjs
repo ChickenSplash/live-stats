@@ -65,8 +65,8 @@ export function openHistory(file) {
   const catchUps = new Set()
   /** Feed rows changed since the last flush, by id. */
   const changed = new Map()
-  /** Newest first. */
-  let recent = db.prepare(`${feedRow} ORDER BY a.id DESC LIMIT ?`).all(RECENT)
+  /** Most recently changed first. */
+  let recent = db.prepare(`${feedRow} ORDER BY a.id DESC LIMIT ?`).all(RECENT).sort((a, b) => b.at - a.at || b.id - a.id)
   let nextId = (db.prepare('SELECT MAX(id) AS id FROM activity').get().id ?? 0) + 1
 
   const playerId = (uuid) => {
@@ -120,12 +120,12 @@ export function openHistory(file) {
       catchUps.add(Math.floor(at / HOUR))
     },
 
-    /** Adds to the feed, or to the same thing's row if it's still fresh. Returns the row to announce. */
+    /** Adds to the feed, or to the same thing's row if it's still fresh, which then moves to the top. Returns the row to announce. */
     note(player, type, stat, amount, at) {
       const counted = type !== 'join' && type !== 'leave'
       const open = counted && recent.find((row) => row.uuid === player.uuid && row.type === type && row.stat === stat && at - row.at < MERGE_MS)
       const row = open ? Object.assign(open, { amount: open.amount + amount, at }) : { id: nextId++, uuid: player.uuid, name: player.name, type, stat, amount, at }
-      if (!open) recent = [row, ...recent].slice(0, RECENT)
+      recent = [row, ...recent.filter((r) => r !== row)].slice(0, RECENT)
       changed.set(row.id, row)
       return row
     },

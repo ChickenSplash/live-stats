@@ -214,7 +214,8 @@ function Feed({ stats }: { stats: Stats }) {
     const byId = new Map<number, Activity>()
     for (const page of older.data?.pages ?? []) for (const row of page.rows) byId.set(row.id, row)
     for (const row of live?.activity ?? []) if (!player || row.uuid === player) byId.set(row.id, row)
-    return [...byId.values()].sort((a, b) => b.id - a.id)
+    // Most recently changed first, so a row that's still growing stays on top.
+    return [...byId.values()].sort((a, b) => b.at - a.at || b.id - a.id)
   }, [older.data, live?.activity, player])
 
   return (
