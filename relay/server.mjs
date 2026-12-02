@@ -2,14 +2,22 @@
 // The site's memory. Holds one connection to the live-stats mod in the Minecraft server (mod/),
 // keeps the latest state of every player, saves it to a file now and then, and streams it to
 // browsers as Server-Sent Events. While the server (or the PC it runs on) is off, browsers get
-// the saved state with everyone offline.
+// the saved state with everyone offline. It also records what changed when (history.mjs), for
+// the activity feed and the graphs.
 //
 //   LIVE_STATS_URL  the mod, e.g. http://192.168.1.37:8101
-//   STATE_FILE      where to keep the state between restarts
-//   PORT            to listen on (GET /events, GET /healthz)
+//   STATE_FILE      where to keep the state between restarts; the history goes beside it
+//   PORT            to listen on
+//
+//   GET /events     the stream: snapshot, then join, leave, update, activity, offline
+//   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
+//   GET /activity   ?before=&limit=&player= → older feed rows
+//   GET /healthz
 
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { dirname, join } from 'node:path'
+import { inFeed, openHistory } from './history.mjs'
 
 const UPSTREAM = process.env.LIVE_STATS_URL ?? 'http://localhost:8101'
 const STATE_FILE = process.env.STATE_FILE ?? 'state.json'
@@ -24,6 +32,10 @@ const CONNECT_MS = 5_000
 /** The mod sends a keep-alive every 15 seconds, so this long without a byte means it has gone. */
 const STALL_MS = 45_000
 const RETRY_MS = 5_000
+const FLUSH_MS = 10_000
+/** Back after longer than this, what was gained meanwhile is marked as a catch-up. */
+const GAP_MS = 120_000
+const DAY_MS = 86_400_000
 
 /** uuid → { uuid, name, online, seen, stats } */
 let players = new Map()
@@ -33,9 +45,10 @@ let online = false
 let updated = 0
 let dirty = false
 const listeners = new Set()
+const history = openHistory(join(dirname(STATE_FILE), 'history.db'))
 
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
-const snapshot = () => event('snapshot', { online, updated, players: [...players.values()] })
+const snapshot = () => event('snapshot', { online, updated, players: [...players.values()], activity: history.recent() })
 
 function broadcast(text) {
   for (const response of listeners) {
@@ -44,32 +57,70 @@ function broadcast(text) {
   }
 }
 
+/**
+ * Records how far a player's numbers have moved past what was known of them, and returns the
+ * feed rows that makes. Only live updates reach the feed: after a gap nobody saw the order.
+ */
+function record(known, stats, at, live) {
+  const rows = new Map()
+  let gained = false
+  for (const [type, counts] of Object.entries(stats)) {
+    for (const [key, n] of Object.entries(counts)) {
+      const more = n - (known.stats?.[type]?.[key] ?? 0)
+      if (more <= 0) continue
+      gained = true
+      history.gain(known.uuid, type, key, more, at)
+      if (live && inFeed(type, key)) {
+        const row = history.note(known, type, key, more, at)
+        rows.set(row.id, row)
+      }
+    }
+  }
+  return { rows: [...rows.values()], gained }
+}
+
 /** One event from the mod: fold it into the state and pass it on. */
 function apply(name, data) {
-  updated = Date.now()
+  const at = Date.now()
+  const gap = at - updated
+  updated = at
   dirty = true
   if (name === 'snapshot') {
-    // The mod knows every player, so its snapshot replaces whatever was here.
+    // The mod knows every player, so its snapshot replaces whatever was here. With nothing
+    // known before, it's the starting point rather than a gain.
+    let gained = false
+    for (const player of data.players) {
+      history.named(player.uuid, player.name)
+      if (players.size > 0) gained = record(players.get(player.uuid) ?? player, player.stats, at, false).gained || gained
+    }
+    if (gained && gap > GAP_MS) history.caughtUp(at)
     players = new Map(data.players.map((player) => [player.uuid, player]))
     online = true
     broadcast(snapshot())
     return
   }
+  let rows = []
   if (name === 'join') {
+    history.named(data.uuid, data.name)
+    record(players.get(data.uuid) ?? data, data.stats, at, false)
     players.set(data.uuid, data)
+    rows = [history.note(data, 'join', '', 1, at)]
   } else if (name === 'leave') {
     const player = players.get(data.uuid)
-    if (player) Object.assign(player, { online: false, seen: data.seen })
+    if (!player) return
+    Object.assign(player, { online: false, seen: data.seen })
+    rows = [history.note(player, 'leave', '', 1, at)]
   } else if (name === 'update') {
     for (const [uuid, changes] of Object.entries(data.players)) {
       const player = players.get(uuid)
       if (!player) continue
+      rows.push(...record(player, changes, at, true).rows)
       for (const [type, counts] of Object.entries(changes)) Object.assign((player.stats[type] ??= {}), counts)
     }
   } else {
     return
   }
-  broadcast(event(name, data))
+  broadcast(event(name, data) + rows.map((row) => event('activity', row)).join(''))
 }
 
 function wentOffline(reason) {
@@ -118,7 +169,17 @@ async function follow() {
   }
 }
 
+/** Writes history out, logging rather than failing: the next flush tries again. */
+function flush() {
+  try {
+    history.flush()
+  } catch (error) {
+    console.error(`Could not write history: ${error.message}`)
+  }
+}
+
 async function save() {
+  flush()
   if (!dirty) return
   dirty = false
   try {
@@ -140,10 +201,36 @@ try {
   console.log(`No saved state at ${STATE_FILE}, starting empty`)
 }
 
+const json = (response, status, body) =>
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
+const id = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 createServer((request, response) => {
+  const url = new URL(request.url, 'http://relay')
+  const query = url.searchParams
   if (request.method !== 'GET') return response.writeHead(405).end()
-  if (request.url === '/healthz') return response.writeHead(200).end('ok\n')
-  if (request.url !== '/events') return response.writeHead(404).end()
+  if (url.pathname === '/healthz') return response.writeHead(200).end('ok\n')
+
+  if (url.pathname === '/history') {
+    const [type, key] = [query.get('type') ?? '', query.get('key')]
+    const to = Number(query.get('to') ?? Date.now())
+    const from = Number(query.get('from') ?? to - 30 * DAY_MS)
+    const sound = id.test(type) && (key === null || id.test(key)) && from >= 0 && to >= from
+    if (!sound) return json(response, 400, { error: 'type, and optionally key, from and to (milliseconds)' })
+    return json(response, 200, history.gains({ type, key: key ?? undefined, from, to }))
+  }
+
+  if (url.pathname === '/activity') {
+    const before = Number(query.get('before') ?? Number.MAX_SAFE_INTEGER)
+    const limit = Math.min(Number(query.get('limit') ?? 50), 200)
+    const player = query.get('player')
+    const sound = before > 0 && limit > 0 && (player === null || uuid.test(player))
+    if (!sound) return json(response, 400, { error: 'optionally before (a row id), limit and player (a uuid)' })
+    return json(response, 200, { rows: history.activity({ before, limit, uuid: player ?? undefined }) })
+  }
+
+  if (url.pathname !== '/events') return response.writeHead(404).end()
   if (listeners.size >= MAX_LISTENERS) return response.writeHead(503).end()
   response.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -158,6 +245,9 @@ createServer((request, response) => {
 
 setInterval(() => broadcast(': keep-alive\n\n'), KEEP_ALIVE_MS)
 setInterval(save, SAVE_MS)
+setInterval(flush, FLUSH_MS)
+history.prune()
+setInterval(() => history.prune(), DAY_MS)
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => save().finally(() => process.exit(0)))
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

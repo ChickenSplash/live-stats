@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { unit } from './format'
 
 type Counts = Record<string, number>
 
@@ -14,10 +13,11 @@ export type Player = {
 }
 
 /**
- * Something a player did since this page opened. type is a statistic's type ("minecraft:mined"),
- * or "join", "leave", or "travel" for every kind of distance added together.
+ * A row of the activity feed, as the relay records it. type is a statistic's type
+ * ("minecraft:mined") with stat its entry, or "join" or "leave". A row keeps growing while the
+ * player keeps at it: at is when it last did.
  */
-export type Activity = { key: number; uuid: string; name: string; type: string; id: string; amount: number; at: number }
+export type Activity = { id: number; uuid: string; name: string; type: string; stat: string; amount: number; at: number }
 
 /** Everything the site knows, all of it from the one stream. */
 export type Live = {
@@ -27,6 +27,7 @@ export type Live = {
   updated: number
   /** Everyone who has ever played. */
   players: Player[]
+  /** The latest of the feed, newest first. */
   activity: Activity[]
 }
 
@@ -35,14 +36,12 @@ type Feed = { live?: Live; failed: boolean }
 
 /** How often to try again while the stream can't be opened. */
 const RETRY_MS = 10_000
-/** More of the same from one player within this long adds to their entry instead of starting another. */
-const MERGE_MS = 20_000
-const KEPT = 30
+/** How much of the feed to hold on to; older rows are a query away. */
+const KEPT = 200
 
 let feed: Feed = { failed: false }
 let source: EventSource | undefined
 let retry: ReturnType<typeof setTimeout> | undefined
-let nextKey = 0
 const listeners = new Set<() => void>()
 
 function set(next: Feed) {
@@ -56,37 +55,10 @@ function merge(stats: Player['stats'], changes: Player['stats']) {
   return next
 }
 
-// Statistics that move all the time or repeat another one, so they'd drown the feed: jumping,
-// mining with a tool (the block mined says it), picking up what was just mined, and so on.
-const QUIET = new Set(['minecraft:jump', 'minecraft:leave_game', 'minecraft:mob_kills', 'minecraft:drop'])
-const LOUD_DAMAGE = new Set(['minecraft:damage_dealt', 'minecraft:damage_taken'])
-const TOOL = /_(pickaxe|axe|shovel|hoe|sword)$|^minecraft:(shears|mace|trident)$/
-
-/** What a changed statistic counts as in the feed, if anything. */
-function activity(type: string, id: string) {
-  if (type === 'minecraft:custom') {
-    if (id.endsWith('_one_cm')) return { type: 'travel', id: '' }
-    const kind = unit(id)
-    if (kind === 'time' || QUIET.has(id) || (kind === 'damage' && !LOUD_DAMAGE.has(id))) return undefined
-  }
-  if (type === 'minecraft:picked_up' || (type === 'minecraft:used' && TOOL.test(id))) return undefined
-  return { type, id }
-}
-
-function note(log: Activity[], player: { uuid: string; name: string }, type: string, id: string, amount: number) {
-  const at = Date.now()
-  const counted = type !== 'join' && type !== 'leave'
-  const recent = log.findIndex((a) => a.uuid === player.uuid && a.type === type && a.id === id && at - a.at < MERGE_MS)
-  if (counted && recent >= 0) {
-    return log.map((a, i) => (i === recent ? { ...a, amount: a.amount + amount, at } : a))
-  }
-  return [{ key: nextKey++, uuid: player.uuid, name: player.name, type, id, amount, at }, ...log].slice(0, KEPT)
-}
-
 /**
  * The relay's stream (relay/), through nginx: a snapshot of every player, then joins, leaves and
  * each second's changed numbers as the live-stats mod (mod/) in the Minecraft server sees them,
- * and "offline" when the server goes away.
+ * the feed rows those make, and "offline" when the server goes away.
  */
 function connect() {
   let streamed = false
@@ -106,35 +78,28 @@ function connect() {
   const change = (players: Player[], uuid: string, to: Partial<Player>) =>
     players.map((player) => (player.uuid === uuid ? { ...player, ...to } : player))
 
-  on<Pick<Live, 'online' | 'updated' | 'players'>>('snapshot', (data) => data)
+  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'>>('snapshot', (data) => data)
   on<Player>('join', (player, live) => ({
     online: true,
     players: [...live.players.filter((p) => p.uuid !== player.uuid), player],
-    activity: note(live.activity, player, 'join', '', 1),
   }))
-  on<{ uuid: string; seen: number }>('leave', ({ uuid, seen }, live) => {
-    const player = live.players.find((p) => p.uuid === uuid)
-    return {
-      players: change(live.players, uuid, { online: false, seen }),
-      activity: player ? note(live.activity, player, 'leave', '', 1) : live.activity,
-    }
-  })
-  on<{ players: Record<string, Player['stats']> }>('update', (data, live) => {
-    let log = live.activity
-    const players = live.players.map((player) => {
+  on<{ uuid: string; seen: number }>('leave', ({ uuid, seen }, live) => ({
+    players: change(live.players, uuid, { online: false, seen }),
+  }))
+  on<{ players: Record<string, Player['stats']> }>('update', (data, live) => ({
+    online: true,
+    updated: Date.now(),
+    players: live.players.map((player) => {
       const changes = data.players[player.uuid]
-      if (!changes) return player
-      for (const [type, counts] of Object.entries(changes)) {
-        for (const [id, n] of Object.entries(counts)) {
-          const gained = n - (player.stats[type]?.[id] ?? 0)
-          const what = gained > 0 ? activity(type, id) : undefined
-          if (what) log = note(log, player, what.type, what.id, gained)
-        }
-      }
-      return { ...player, stats: merge(player.stats, changes) }
-    })
-    return { online: true, updated: Date.now(), players, activity: log }
-  })
+      return changes ? { ...player, stats: merge(player.stats, changes) } : player
+    }),
+  }))
+  // A new row goes on top; one that's still growing is replaced where it is.
+  on<Activity>('activity', (row, live) => ({
+    activity: live.activity.some((a) => a.id === row.id)
+      ? live.activity.map((a) => (a.id === row.id ? row : a))
+      : [row, ...live.activity].slice(0, KEPT),
+  }))
   on<{ updated: number }>('offline', ({ updated }, live) => ({
     online: false,
     updated,

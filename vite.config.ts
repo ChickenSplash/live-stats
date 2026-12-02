@@ -12,6 +12,7 @@ export default defineConfig({
       '/data/': stack,
       '/map/': stack,
       '/live/': stack,
+      '/api/': stack,
     },
   },
 })

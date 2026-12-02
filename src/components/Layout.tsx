@@ -10,6 +10,7 @@ const NAV = [
   { to: '/', label: 'Overview', end: true },
   { to: '/players', label: 'Players', end: false },
   { to: '/leaderboards', label: 'Leaderboards', end: false },
+  { to: '/activity', label: 'Activity', end: false },
   { to: '/map', label: 'Map', end: false },
 ]
 

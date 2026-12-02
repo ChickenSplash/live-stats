@@ -30,8 +30,19 @@ live for those online            and saved to a file                  /live/even
   every player and saves it to a file every 30 seconds. Browsers get a snapshot and then the
   changes as Server-Sent Events. While the server or the PC is off it serves the saved state
   with everyone offline; when the server is back, the mod's snapshot replaces it.
-- **The page** takes everything from that stream (`src/lib/live.ts`): players, numbers, who's
-  online and whether the server is up. It fetches nothing else about players.
+- **The page** takes everything current from that stream (`src/lib/live.ts`): players, numbers,
+  who's online, whether the server is up, and the latest of the activity feed.
+- **History** is the relay's too (`relay/history.mjs`, SQLite in `history.db` beside the state
+  file). Every time a number rises the relay adds the difference to that player's row for the
+  statistic and the hour (`gains_hour`), which is all any graph needs, and to the activity feed
+  (`activity`): a row per thing a player is doing, growing while they keep at it (more of the
+  same within 20 seconds), plus joins and leaves. Everything is in the feed except the four
+  clocks that tick for everyone online (play time and the like), which are only in the gains.
+  The game keeps totals alone, so history starts when the relay first ran. What was gained
+  while the relay couldn't see the server lands in the hour it caught up, and is marked
+  (`catch_ups`). The page asks for these as plain requests: `/api/history` (hourly gains per
+  player, for a statistic or a whole type, between two times) and `/api/activity` (older feed
+  rows, optionally one player's).
 
 What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
 
@@ -54,19 +65,22 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
 
 - **Overview** (`/`): server totals, whoever is online now, the Live Activity feed (the latest
   10 entries), and podiums for a few records
+- **Activity** (`/activity?cat=<category>&stat=<id>&period=<24h|7d|30d|90d|all>&by=<hour|day|week>`):
+  a stacked bar chart of how much of a statistic was gained over time, a colour per player
+  (the same player always the same colour; click a name to leave them out), with a table of
+  the same figures; then the whole feed, by player if wanted, with older rows on request.
+  Buckets are days and weeks in the viewer's own time zone. Leaderboards link here.
 - **Players** (`/players`): everyone who has played, most played first, with a search
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then
   every statistic they have
 - **Live** (`/live/events`): the relay's stream, proxied by nginx. `snapshot` (the server's
-  state and every player), then `join`, `leave`, `update` (each second's changed numbers) and
-  `offline`. Everyone online counts, spectators included. If the stream can't be opened the
-  page says so and retries every 10 s; if it drops, what's on the page stays while it retries.
-  Numbers flash green when they change (`Num`), and the overview's Live Activity feed lists
-  what has happened since the page opened: joins, leaves and each gain in a statistic, with
-  the constant or repeated ones (play time, jumps, tool use, pick-ups) left out and all
-  distances added up as "Travelled".
+  state, every player and the latest feed rows), then `join`, `leave`, `update` (each second's
+  changed numbers), `activity` (a feed row, new or grown) and `offline`. Everyone online
+  counts, spectators included. If the stream can't be opened the page says so and retries
+  every 10 s; if it drops, what's on the page stays while it retries.
+  Numbers flash green when they change (`Num`).
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
 
@@ -104,8 +118,9 @@ with a published port:
   skins) and `./sync/map` (BlueMap's webroot) are mounted read-only and kept current from the
   PC every five minutes (collect, then rsync with a key that can only write into `./sync`).
 - `mc-stats-relay` on a network of its own with nginx, following the mod on the PC
-  (`LIVE_STATS_URL`). Its state is in the volume `mc-stats_relay_state`. Losing that only
-  matters while the Minecraft server is off: the site is empty until it next starts.
+  (`LIVE_STATS_URL`). The volume `mc-stats_relay_state` holds its state file and `history.db`.
+  Losing the state file only matters while the Minecraft server is off (the site is empty
+  until it next starts); losing `history.db` loses the graphs and the feed for good.
 
 ## The live-stats mod
 

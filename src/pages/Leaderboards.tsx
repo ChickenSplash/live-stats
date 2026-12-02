@@ -96,7 +96,10 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
           <div className="min-w-0">
             <h2 className="pixel truncate text-2xl">{selected ? label(selected) : all}</h2>
             <p className="text-sm text-dim">
-              {category.name} · server total <Num key={slot}>{format(rows.reduce((s, r) => s + r.value, 0))}</Num>
+              {category.name} · server total <Num key={slot}>{format(rows.reduce((s, r) => s + r.value, 0))}</Num> ·{' '}
+              <Link to={`/activity?cat=${category.slug}&stat=${encodeURIComponent(selected ?? '')}`} className="text-grass hover:underline">
+                History
+              </Link>
             </p>
           </div>
         </header>

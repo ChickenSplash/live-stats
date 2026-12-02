@@ -19,10 +19,18 @@ const alex = player('Alex', 2, false, {
   'minecraft:mined': { 'minecraft:stone': 120 },
 })
 
-/** What the relay sends: one snapshot, optionally an update, then (here) the stream ends. */
-function stream(players: object[], { online = true, update }: { online?: boolean; update?: object } = {}) {
+type Row = { id: number; uuid: string; name: string; type: string; stat: string; amount: number; at: number }
+const row = (id: number, who: { uuid: string; name: string }, type: string, stat: string, amount: number): Row => ({
+  id, uuid: who.uuid, name: who.name, type, stat, amount, at: Date.now() - (100 - id) * 60_000,
+})
+
+/** What the relay sends: one snapshot, then optionally more events, then (here) the stream ends. */
+function stream(players: object[], { online = true, activity = [] as Row[], update, then }: { online?: boolean; activity?: Row[]; update?: object; then?: Row } = {}) {
   const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
-  const body = event('snapshot', { online, updated: Date.now(), players }) + (update ? event('update', { players: update }) : '')
+  const body =
+    event('snapshot', { online, updated: Date.now(), players, activity }) +
+    (update ? event('update', { players: update }) : '') +
+    (then ? event('activity', then) : '')
   return { contentType: 'text/event-stream', body }
 }
 
@@ -131,21 +139,69 @@ test('numbers follow the stream', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('live activity lists what players online are doing', async ({ page }) => {
+test('live activity shows the feed the relay keeps', async ({ page }) => {
   await serve(page, stream([{ ...steve, online: false }], { online: false }))
   await page.goto('/')
-  await expect(page.getByText('The server is offline.')).toBeVisible()
+  await expect(page.getByText('Nothing has happened yet.')).toBeVisible()
 
-  // The page reconnects when the stream ends and gets the same again: the snapshot puts the
-  // count back and the update raises it, so it reads as mining three more each time.
-  const mined = { [steve.uuid]: { 'minecraft:mined': { 'minecraft:stone': 503 }, 'minecraft:custom': { 'minecraft:play_time': hours(20) + 20 } } }
-  await page.unroute('/live/events')
-  await serve(page, stream([steve], { update: mined }))
-  await page.reload()
+  // Rows already recorded come with the snapshot; a row that grows is replaced where it is.
   const feed = page.locator('section', { hasText: 'Live Activity' }).last()
-  await expect(feed.getByText('Mined')).toBeVisible()
-  await expect(feed.getByText('Stone', { exact: true })).toBeVisible()
-  await expect(feed.getByText(/^×\d+$/)).toBeVisible()
-  // Play time ticking isn't news.
-  await expect(feed.getByRole('listitem')).toHaveCount(1)
+  await page.unroute('/live/events')
+  await serve(page, stream([steve], {
+    activity: [row(2, steve, 'minecraft:mined', 'minecraft:stone', 3), row(1, steve, 'join', '', 1)],
+    then: row(2, steve, 'minecraft:mined', 'minecraft:stone', 7),
+  }))
+  await page.reload()
+  await expect(feed.getByRole('listitem')).toHaveCount(2)
+  await expect(feed.getByRole('listitem').first()).toContainText('Mined')
+  await expect(feed.getByRole('listitem').first()).toContainText('Stone')
+  await expect(feed.getByRole('listitem').first()).toContainText('×7')
+  await expect(feed.getByRole('listitem').last()).toContainText('joined the server')
+})
+
+test('the activity page graphs a statistic over time and pages through the feed', async ({ page }) => {
+  const errors = watchErrors(page)
+  const hour = Math.floor(Date.now() / 3_600_000)
+  const asked: string[] = []
+  await page.route('**/api/history?*', (route) => {
+    asked.push(new URL(route.request().url()).search)
+    return route.fulfill({
+      json: {
+        hours: [[hour - 30, steve.uuid, 40], [hour - 2, steve.uuid, 25], [hour - 2, alex.uuid, 10]],
+        caughtUp: [],
+        since: (hour - 200) * 3_600_000,
+      },
+    })
+  })
+  // A full first page, so there is an older one to ask for.
+  const firstPage = Array.from({ length: 50 }, (_, i) => row(90 - i, alex, 'minecraft:custom', 'minecraft:jump', 1))
+  await page.route('**/api/activity?*', (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before')
+    return route.fulfill({ json: { rows: before ? [row(5, alex, 'minecraft:crafted', 'minecraft:torch', 8)] : firstPage } })
+  })
+  await serve(page, stream([steve, alex], { activity: [row(95, steve, 'minecraft:mined', 'minecraft:stone', 3)] }))
+
+  await page.goto('/leaderboards/mined?stat=minecraft:stone')
+  await page.getByRole('link', { name: 'History', exact: true }).click()
+  await expect(page).toHaveURL(/\/activity\?cat=mined&stat=minecraft%3Astone/)
+  expect(asked.at(-1)).toContain('type=minecraft%3Amined&')
+  expect(asked.at(-1)).toContain('key=minecraft%3Astone')
+
+  // 40 + 25 + 10 in the period, split by player in the legend.
+  const history = page.locator('section', { hasText: 'History' }).first()
+  await expect(history.getByText('75', { exact: true })).toBeVisible()
+  await expect(history.getByRole('button', { name: /Steve\s*65/ })).toBeVisible()
+  await expect(history.getByRole('img', { name: /Bar chart/ })).toBeVisible()
+  await history.getByRole('button', { name: /Alex/ }).click()
+  await expect(history.getByText('65', { exact: true }).first()).toBeVisible()
+  await history.getByText('Show as a table').click()
+  await expect(history.getByRole('table')).toContainText('25')
+
+  const feed = page.locator('section', { hasText: 'Everything that happened' }).last()
+  await expect(feed.getByRole('listitem')).toHaveCount(51)
+  await expect(feed.getByRole('listitem').first()).toContainText('Steve')
+  await feed.getByRole('button', { name: 'Load older' }).click()
+  await expect(feed.getByRole('listitem').last()).toContainText('Torch')
+  await expect(feed.getByRole('button', { name: 'Load older' })).toHaveCount(0)
+  expect(errors).toEqual([])
 })

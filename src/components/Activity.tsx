@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { categories } from '../lib/categories'
 import type { Stats } from '../lib/data'
-import { formatCount, formatDistance, formatStat, unit } from '../lib/format'
+import { formatAgo, formatCount, formatStat, unit } from '../lib/format'
 import { useLive, type Activity } from '../lib/live'
 import { Head } from './Head'
 import { Icon } from './Icon'
@@ -20,30 +20,27 @@ const VERBS: Record<string, string> = {
   'minecraft:killed_by': 'Killed by',
 }
 
-/** What online players are doing, newest first: only what has happened since the page opened. */
+/** The latest of what players have been doing, newest first, as the relay recorded it. */
 export function LiveActivity({ stats }: { stats: Stats }) {
   const live = useLive()
   if (!live) return null
-  const playing = live.players.filter((p) => p.online).length
-
-  let quiet
-  if (!live.online) quiet = 'The server is offline.'
-  else if (live.activity.length === 0) quiet = playing === 0 ? 'Nothing to show until someone joins.' : 'Waiting for someone to do something…'
-
   return (
-    <Section title="Live Activity">
-      {quiet && live.activity.length === 0 ? (
-        <p className="panel px-4 py-8 text-center text-sm text-faint">{quiet}</p>
-      ) : (
-        <ol className="panel flex flex-col gap-1.5 p-3 sm:p-4" aria-live="off">
-          {live.activity.slice(0, SHOWN).map((entry) => (
-            <li key={entry.key}>
-              <Row entry={entry} stats={stats} />
-            </li>
-          ))}
-        </ol>
-      )}
+    <Section title="Live Activity" aside={<Link to="/activity" className="text-sm text-grass hover:underline">Full history</Link>}>
+      <ActivityList rows={live.activity.slice(0, SHOWN)} stats={stats} empty="Nothing has happened yet." />
     </Section>
+  )
+}
+
+export function ActivityList({ rows, stats, empty }: { rows: Activity[]; stats: Stats; empty: string }) {
+  if (rows.length === 0) return <p className="panel px-4 py-8 text-center text-sm text-faint">{empty}</p>
+  return (
+    <ol className="panel flex flex-col gap-1.5 p-3 sm:p-4">
+      {rows.map((entry) => (
+        <li key={entry.id}>
+          <Row entry={entry} stats={stats} />
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -62,6 +59,9 @@ function Row({ entry, stats }: { entry: Activity; stats: Stats }) {
         {thing && <span className="truncate text-ink">{thing.label}</span>}
       </span>
       {amount && <Num className="num">{amount}</Num>}
+      <time dateTime={new Date(entry.at).toISOString()} className="w-24 shrink-0 text-right text-xs text-faint max-sm:hidden">
+        {formatAgo(new Date(entry.at))}
+      </time>
     </Link>
   )
 }
@@ -70,18 +70,17 @@ function Row({ entry, stats }: { entry: Activity; stats: Stats }) {
 function describe(entry: Activity, stats: Stats): { what: string; thing?: { icon?: string; label: string }; amount?: string } {
   if (entry.type === 'join') return { what: 'joined the server' }
   if (entry.type === 'leave') return { what: 'left the server' }
-  if (entry.type === 'travel') return { what: 'Travelled', amount: formatDistance(entry.amount) }
   if (entry.type === 'minecraft:custom') {
-    const plain = unit(entry.id) === 'count'
+    const plain = unit(entry.stat) === 'count'
     return {
-      what: stats.label('stat', entry.id),
-      amount: plain ? `+${formatCount(entry.amount)}` : formatStat(entry.id, entry.amount),
+      what: stats.label('stat', entry.stat),
+      amount: plain ? `+${formatCount(entry.amount)}` : formatStat(entry.stat, entry.amount),
     }
   }
   const kind = categories.find((c) => c.id === entry.type)?.kind ?? 'item'
   return {
     what: VERBS[entry.type] ?? 'Did',
-    thing: { icon: stats.icon(kind, entry.id), label: stats.label(kind, entry.id) },
+    thing: { icon: stats.icon(kind, entry.stat), label: stats.label(kind, entry.stat) },
     amount: `×${formatCount(entry.amount)}`,
   }
 }
