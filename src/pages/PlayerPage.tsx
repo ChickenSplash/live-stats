@@ -46,7 +46,7 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
             <OnlineDot uuid={player.uuid} />
           </h1>
           <p className="mt-1 text-sm text-dim">
-            Seen {formatAgo(new Date(player.updatedAt))}
+            {player.online ? 'Online now' : `Seen ${formatAgo(new Date(player.seen))}`}
             {playTimePlace > 0 && ` · #${playTimePlace} of ${stats.players.length} by play time`}
           </p>
         </div>

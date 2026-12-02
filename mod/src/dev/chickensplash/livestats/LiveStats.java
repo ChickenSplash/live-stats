@@ -1,70 +1,134 @@
 package dev.chickensplash.livestats;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.StatType;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Once a second, on the server thread, compares every online player's statistics with what was
- * last sent and hands the differences to the {@link Hub}, which streams them to whoever is
- * listening. Everyone online counts, spectators included.
+ * The one source of everybody's statistics. At start it reads every player's saved statistics
+ * from the world; from then on, once a second on the server thread, it compares each online
+ * player's counters with what it last sent and hands the differences to the {@link Hub}, which
+ * streams them to whoever is listening. Everyone online counts, spectators included.
  */
 public final class LiveStats implements DedicatedServerModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("live-stats");
     private static final int DEFAULT_PORT = 8101;
-    private static final int TICKS_BETWEEN_UPDATES = 20;
 
-    /** What each online player's stream state is: the stats already sent, in both shapes. */
     private static final class Tracked {
-        final String name;
-        final Object2IntOpenHashMap<Stat<?>> sent = new Object2IntOpenHashMap<>();
+        String name;
+        boolean online;
+        /** When they were last on, in milliseconds since 1970: the save time for those not seen this run. */
+        long seen;
         /** Same layout as the game's stats files: type, then entry, then count. */
-        final JsonObject stats = new JsonObject();
-
-        Tracked(String name) {
-            this.name = name;
-        }
+        JsonObject stats = new JsonObject();
+        /** What has been sent of an online player's counters. */
+        Object2IntOpenHashMap<Stat<?>> sent = new Object2IntOpenHashMap<>();
     }
 
-    private final Map<UUID, Tracked> tracked = new HashMap<>();
+    private final Map<UUID, Tracked> players = new LinkedHashMap<>();
     private final Map<Stat<?>, String[]> names = new HashMap<>();
+    /** What a player leaving had changed since the last look, kept for the next one. */
+    private final List<String> leavingEvents = new ArrayList<>();
+    private final JsonObject leavingUpdates = new JsonObject();
+    private final AtomicBoolean queued = new AtomicBoolean();
+    private ScheduledExecutorService clock;
     private Hub hub;
-    private int ticks;
 
     @Override
     public void onInitializeServer() {
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            int port = port();
-            try {
-                hub = Hub.start(port);
-                LOG.info("Streaming live stats on port {}", port);
-            } catch (IOException e) {
-                LOG.error("Could not listen on port {}, live stats are off", port, e);
-            }
+        ServerLifecycleEvents.SERVER_STARTED.register(this::start);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
+        // The last moment a player's counters can be read: after this they're only on disk.
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer player = handler.getPlayer();
+            server.execute(() -> guarded(() -> {
+                JsonObject updates = new JsonObject();
+                observe(player, leavingEvents, updates);
+                updates.entrySet().forEach(entry -> leavingUpdates.add(entry.getKey(), entry.getValue()));
+            }));
         });
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            if (hub != null) hub.stop();
-            hub = null;
-        });
-        ServerTickEvents.END_SERVER_TICK.register(this::tick);
+    }
+
+    private void start(MinecraftServer server) {
+        loadSaved(server);
+        int port = port();
+        try {
+            hub = Hub.start(
+                port,
+                // On the server thread, so no update can fall between the snapshot and joining.
+                () -> ask(server, () -> hub == null ? null : hub.listen(Hub.event("snapshot", snapshot()))),
+                () -> ask(server, this::snapshot));
+        } catch (IOException e) {
+            LOG.error("Could not listen on port {}, live stats are off", port, e);
+            return;
+        }
+        // A clock of its own rather than the game's ticks, which stop while the server is empty.
+        clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("live-stats-clock").factory());
+        clock.scheduleAtFixedRate(() -> {
+            if (queued.compareAndSet(false, true)) server.execute(() -> {
+                queued.set(false);
+                guarded(() -> publish(server));
+            });
+        }, 1, 1, TimeUnit.SECONDS);
+        LOG.info("Streaming live stats for {} players on port {}", players.size(), port);
+    }
+
+    private void stop() {
+        if (clock != null) clock.shutdownNow();
+        if (hub != null) hub.stop();
+        hub = null;
+    }
+
+    /** Never take the server down over a stats stream. */
+    private void guarded(Runnable work) {
+        if (hub == null) return;
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            LOG.error("Live stats failed, turning them off", e);
+            stop();
+        }
+    }
+
+    private static <T> T ask(MinecraftServer server, Supplier<T> question) {
+        try {
+            return server.submit(question).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static int port() {
@@ -77,57 +141,82 @@ public final class LiveStats implements DedicatedServerModInitializer {
         }
     }
 
-    private void tick(MinecraftServer server) {
-        if (hub == null || ++ticks % TICKS_BETWEEN_UPDATES != 0) return;
-        try {
-            publish(server);
-        } catch (RuntimeException e) {
-            // Never take the server down over a stats stream.
-            LOG.error("Live stats update failed, turning them off", e);
-            hub.stop();
-            hub = null;
+    /** Everyone who has ever played, from the stats files the server saves, named from its user cache. */
+    private void loadSaved(MinecraftServer server) {
+        Map<String, String> cached = new HashMap<>();
+        try (Reader reader = Files.newBufferedReader(server.getFile("usercache.json"))) {
+            for (JsonElement entry : JsonParser.parseReader(reader).getAsJsonArray()) {
+                JsonObject user = entry.getAsJsonObject();
+                cached.put(user.get("uuid").getAsString(), user.get("name").getAsString());
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("No usable usercache.json, players not seen this run go by the start of their id");
+        }
+        Path dir = server.getWorldPath(LevelResource.PLAYER_STATS_DIR);
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.json")) {
+            for (Path file : files) {
+                String id = file.getFileName().toString().replaceFirst("\\.json$", "");
+                try (Reader reader = Files.newBufferedReader(file)) {
+                    Tracked player = new Tracked();
+                    player.name = cached.getOrDefault(id, id.substring(0, 8));
+                    player.seen = Files.getLastModifiedTime(file).toMillis();
+                    JsonObject saved = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("stats");
+                    if (saved != null) player.stats = saved;
+                    players.put(UUID.fromString(id), player);
+                } catch (IOException | RuntimeException e) {
+                    LOG.warn("Skipping {}: {}", file.getFileName(), e.toString());
+                }
+            }
+        } catch (IOException e) {
+            LOG.warn("Could not read saved stats from {}", dir, e);
         }
     }
 
     private void publish(MinecraftServer server) {
-        List<String> events = new ArrayList<>();
+        List<String> events = new ArrayList<>(leavingEvents);
         JsonObject updates = new JsonObject();
-        Map<UUID, ServerPlayer> online = new HashMap<>();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) online.put(player.getUUID(), player);
+        leavingUpdates.entrySet().forEach(entry -> updates.add(entry.getKey(), entry.getValue()));
+        leavingEvents.clear();
+        leavingUpdates.entrySet().clear();
 
-        for (Iterator<UUID> it = tracked.keySet().iterator(); it.hasNext(); ) {
-            UUID uuid = it.next();
-            if (online.containsKey(uuid)) continue;
-            it.remove();
-            JsonObject left = new JsonObject();
-            left.addProperty("uuid", uuid.toString());
-            events.add(Hub.event("leave", left.toString()));
+        Set<UUID> online = new HashSet<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            online.add(player.getUUID());
+            observe(player, events, updates);
         }
-
-        for (Map.Entry<UUID, ServerPlayer> entry : online.entrySet()) {
-            Tracked player = tracked.get(entry.getKey());
-            boolean joined = player == null;
-            if (joined) {
-                player = new Tracked(entry.getValue().getGameProfile().name());
-                tracked.put(entry.getKey(), player);
-            }
-            JsonObject changed = changes(player, entry.getValue().getStats());
-            if (joined) events.add(Hub.event("join", json(entry.getKey(), player).toString()));
-            else if (changed.size() > 0) updates.add(entry.getKey().toString(), changed);
-        }
-
         if (updates.size() > 0) {
             JsonObject update = new JsonObject();
             update.add("players", updates);
             events.add(Hub.event("update", update.toString()));
         }
-        if (events.isEmpty()) return;
+        players.forEach((uuid, player) -> {
+            if (!player.online || online.contains(uuid)) return;
+            player.online = false;
+            player.seen = System.currentTimeMillis();
+            player.sent = new Object2IntOpenHashMap<>();
+            JsonObject left = new JsonObject();
+            left.addProperty("uuid", uuid.toString());
+            left.addProperty("seen", player.seen);
+            events.add(Hub.event("leave", left.toString()));
+        });
+        if (!events.isEmpty()) hub.publish(events);
+    }
 
-        JsonArray players = new JsonArray();
-        tracked.forEach((uuid, player) -> players.add(json(uuid, player)));
-        JsonObject snapshot = new JsonObject();
-        snapshot.add("players", players);
-        hub.publish(snapshot.toString(), events);
+    /** Notes a player being on: a "join" if that's news, otherwise whatever moved since last time. */
+    private void observe(ServerPlayer online, List<String> events, JsonObject updates) {
+        UUID uuid = online.getUUID();
+        Tracked player = players.computeIfAbsent(uuid, id -> new Tracked());
+        boolean joined = !player.online;
+        if (joined) {
+            player.online = true;
+            player.name = online.getGameProfile().name();
+            // Start over from the counters themselves rather than trust what was read from disk.
+            player.stats = new JsonObject();
+            player.sent = new Object2IntOpenHashMap<>();
+        }
+        JsonObject changed = changes(player, online.getStats());
+        if (joined) events.add(Hub.event("join", json(uuid, player).toString()));
+        else if (changed.size() > 0) updates.add(uuid.toString(), changed);
     }
 
     /** Brings what was sent for this player up to date, and returns only what moved. */
@@ -161,10 +250,21 @@ public final class LiveStats implements DedicatedServerModInitializer {
         };
     }
 
+    /** Everybody, on or not. Only built when a listener joins. */
+    private String snapshot() {
+        JsonArray list = new JsonArray();
+        players.forEach((uuid, player) -> list.add(json(uuid, player)));
+        JsonObject snapshot = new JsonObject();
+        snapshot.add("players", list);
+        return snapshot.toString();
+    }
+
     private static JsonObject json(UUID uuid, Tracked player) {
         JsonObject json = new JsonObject();
         json.addProperty("uuid", uuid.toString());
         json.addProperty("name", player.name);
+        json.addProperty("online", player.online);
+        json.addProperty("seen", player.seen);
         json.add("stats", player.stats);
         return json;
     }

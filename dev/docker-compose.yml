@@ -1,6 +1,7 @@
-# The production image on http://localhost:8097, serving dev/data (fill it with
+# The production images on http://localhost:8097: nginx serving dev/data (fill it with
 # `npm run collect -- --server ... --jar ...`, see the README) and, if present, a copy of
-# BlueMap's webroot in dev/map. `npm run dev` proxies /data/ and /map/ here.
+# BlueMap's webroot in dev/map, plus the relay. `npm run dev` proxies /data/, /map/ and /live/
+# here.
 #
 #   docker compose -f dev/docker-compose.yml up -d --build
 name: mc-stats-dev
@@ -12,11 +13,22 @@ services:
     environment:
       # The Minecraft server's BlueMap on this PC, reached through Docker Desktop.
       BLUEMAP_URL: http://host.docker.internal:8100
-      # The live-stats mod in the same server, or the test server from mod/test:
-      # LIVE_STATS_URL=http://host.docker.internal:8111 docker compose ... up -d
-      LIVE_STATS_URL: ${LIVE_STATS_URL:-http://host.docker.internal:8101}
     ports:
       - '127.0.0.1:8097:80'
     volumes:
       - ./data:/srv/data:ro
       - ./map:/srv/www/map:ro
+
+  relay:
+    build: ../relay
+    image: mc-stats-relay:dev
+    hostname: mc-stats-relay
+    environment:
+      # The live-stats mod in the real server on this PC, or the test server from mod/test:
+      # LIVE_STATS_URL=http://host.docker.internal:8111 docker compose ... up -d
+      LIVE_STATS_URL: ${LIVE_STATS_URL:-http://host.docker.internal:8101}
+    volumes:
+      - relay_state:/state
+
+volumes:
+  relay_state:

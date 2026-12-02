@@ -24,7 +24,7 @@ const VERBS: Record<string, string> = {
 export function LiveActivity({ stats }: { stats: Stats }) {
   const live = useLive()
   if (!live) return null
-  const playing = live.players.length
+  const playing = live.players.filter((p) => p.online).length
 
   let quiet
   if (!live.online) quiet = 'The server is offline.'

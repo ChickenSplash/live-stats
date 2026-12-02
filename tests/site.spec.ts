@@ -1,36 +1,66 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Written against whatever players dev/data holds, so nothing here names one.
+// The statistics all arrive on one stream, which every test stands in for with made-up players.
+// Names and icons are whatever dev/data holds (npm run collect).
+
+type Stats = Record<string, Record<string, number>>
+
+function player(name: string, n: number, online: boolean, stats: Stats) {
+  return { uuid: `00000000-0000-0000-0000-00000000000${n}`, name, online, seen: Date.now() - 3 * 86_400_000, stats }
+}
+
+const hours = (h: number) => h * 3600 * 20
+const steve = player('Steve', 1, true, {
+  'minecraft:custom': { 'minecraft:play_time': hours(20), 'minecraft:jump': 1234567, 'minecraft:deaths': 3 },
+  'minecraft:mined': { 'minecraft:stone': 500, 'minecraft:dirt': 40 },
+})
+const alex = player('Alex', 2, false, {
+  'minecraft:custom': { 'minecraft:play_time': hours(5), 'minecraft:jump': 99 },
+  'minecraft:mined': { 'minecraft:stone': 120 },
+})
+
+/** What the relay sends: one snapshot, optionally an update, then (here) the stream ends. */
+function stream(players: object[], { online = true, update }: { online?: boolean; update?: object } = {}) {
+  const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
+  const body = event('snapshot', { online, updated: Date.now(), players }) + (update ? event('update', { players: update }) : '')
+  return { contentType: 'text/event-stream', body }
+}
+
+const serve = (page: Page, response: object) => page.route('/live/events', (route) => route.fulfill(response))
 
 function watchErrors(page: Page) {
   const errors: string[] = []
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  // Made-up players have no skins to load.
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()))
   page.on('pageerror', (e) => errors.push(e.message))
   return errors
 }
 
 test('overview lists players and records', async ({ page }) => {
   const errors = watchErrors(page)
+  await serve(page, stream([steve, alex]))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
-  await expect(page.locator('a[href^="/players/"]').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Steve.*Online now/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Alex.*Seen 3 days ago/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Records' })).toBeVisible()
-  await expect(page.getByText(/Stats collected/)).toBeVisible()
+  await expect(page.getByText('Live from the server')).toBeVisible()
   expect(errors).toEqual([])
 })
 
 test('a player card opens their page', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
   await page.goto('/')
-  const card = page.locator('main a[href^="/players/"]').first()
-  const href = await card.getAttribute('href')
-  await card.click()
-  await expect(page).toHaveURL(href!)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(decodeURIComponent(href!.split('/').pop()!))
+  await page.getByRole('link', { name: /Alex.*Seen/ }).click()
+  await expect(page).toHaveURL('/players/Alex')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alex')
   await page.getByRole('link', { name: 'Mined', exact: true }).click()
   await expect(page).toHaveURL(/\?tab=mined$/)
+  await expect(page.getByRole('link', { name: 'Stone 120' })).toBeVisible()
 })
 
 test('leaderboards switch category and statistic', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
   await page.goto('/leaderboards')
   await expect(page.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 2, name: 'Time Played' })).toBeVisible()
@@ -38,74 +68,63 @@ test('leaderboards switch category and statistic', async ({ page }) => {
   await page.getByRole('link', { name: 'Mined', exact: true }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Everything mined' })).toBeVisible()
 
-  const stats = page.getByRole('list', { name: 'Statistics' })
   await page.getByPlaceholder(/Search/).fill('stone')
-  const first = stats.getByRole('link').first()
-  const name = (await first.locator('span').nth(1).textContent())!
-  await first.click()
-  await expect(page).toHaveURL(/stat=minecraft%3A/)
-  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+  await page.getByRole('list', { name: 'Statistics' }).getByRole('link', { name: /Stone/ }).click()
+  await expect(page).toHaveURL(/stat=minecraft%3Astone/)
+  await expect(page.getByRole('heading', { level: 2, name: 'Stone' })).toBeVisible()
+  await expect(page.getByRole('paragraph').getByText('620')).toBeVisible()
 })
 
 test('unknown pages and players say so', async ({ page }) => {
+  await serve(page, stream([steve]))
   await page.goto('/players/nobody-has-this-name')
   await expect(page.getByText('No such player')).toBeVisible()
   await page.goto('/nowhere')
   await expect(page.getByText('No such page')).toBeVisible()
 })
 
-test('the map tab works without stats', async ({ page }) => {
-  await page.route('/data/stats.json', (route) => route.fulfill({ status: 500 }))
+test('without the stream the stats say so and the map still works', async ({ page }) => {
+  await serve(page, { status: 204 })
+  await page.goto('/')
+  await expect(page.getByText("Couldn't load the stats")).toBeVisible()
   await page.goto('/map')
   await expect(page.getByTitle('3D map of the world')).toHaveAttribute('src', '/map/')
 })
 
-/** What nginx passes on from the live-stats mod: one snapshot, then the stream ends. */
-function stream(players: object[], update?: object) {
-  const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
-  const body = event('snapshot', { players }) + (update ? event('update', { players: update }) : '')
-  return { contentType: 'text/event-stream', body }
-}
-
-const someone = {
-  uuid: '00000000-0000-0000-0000-000000000000',
-  name: 'Someone',
-  stats: { 'minecraft:custom': { 'minecraft:play_time': 20 * 3600 * 100_000, 'minecraft:jump': 1234567 } },
-}
-
 test('the live badge shows whether the server is up', async ({ page }) => {
-  await page.route('/live/events', (route) => route.fulfill({ status: 204 }))
+  // Down: the relay still has everyone's statistics, with nobody on.
+  await serve(page, stream([{ ...steve, online: false }, alex], { online: false }))
   await page.goto('/')
   await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Server offline · stats as of/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /Steve.*Seen/ })).toBeVisible()
 
   await page.unroute('/live/events')
-  await page.route('/live/events', (route) => route.fulfill(stream([someone])))
+  await serve(page, stream([steve, alex]))
   await page.reload()
   await expect(page.getByText('Online', { exact: true })).toBeVisible()
   await expect(page.getByText('1 playing')).toBeVisible()
 })
 
-test('players online show the numbers from the live stream', async ({ page }) => {
+test('numbers follow the stream', async ({ page }) => {
   const errors = watchErrors(page)
-  await page.route('/live/events', (route) => route.fulfill(stream([someone])))
-  await page.goto('/')
-  // Not in the saved stats at all, and far ahead on play time, so they lead the list.
-  await page.getByRole('link', { name: /Someone/ }).first().click()
-  await expect(page).toHaveURL(/\/players\/Someone/)
-  await expect(page.getByText('1,234,567')).toBeVisible()
-  // A made-up player has no skin to load.
-  expect(errors.filter((e) => !e.includes('404'))).toEqual([])
+  const jumped = { [steve.uuid]: { 'minecraft:custom': { 'minecraft:jump': 1234999 } } }
+  await serve(page, stream([steve, alex], { update: jumped }))
+  await page.goto('/players/Steve')
+  await expect(page.getByText('1,234,999')).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 test('live activity lists what players online are doing', async ({ page }) => {
-  await page.route('/live/events', (route) => route.fulfill({ status: 204 }))
+  await serve(page, stream([{ ...steve, online: false }], { online: false }))
   await page.goto('/')
   await expect(page.getByText('The server is offline.')).toBeVisible()
 
-  // The page reconnects when the stream ends and gets the same again, so the count keeps growing.
-  const mined = { [someone.uuid]: { 'minecraft:mined': { 'minecraft:stone': 3 }, 'minecraft:custom': { 'minecraft:play_time': 1 } } }
+  // The page reconnects when the stream ends and gets the same again: the snapshot puts the
+  // count back and the update raises it, so it reads as mining three more each time.
+  const mined = { [steve.uuid]: { 'minecraft:mined': { 'minecraft:stone': 503 }, 'minecraft:custom': { 'minecraft:play_time': hours(20) + 20 } } }
   await page.unroute('/live/events')
-  await page.route('/live/events', (route) => route.fulfill(stream([someone], mined)))
+  await serve(page, stream([steve], { update: mined }))
   await page.reload()
   const feed = page.locator('section', { hasText: 'Live Activity' }).last()
   await expect(feed.getByText('Mined')).toBeVisible()

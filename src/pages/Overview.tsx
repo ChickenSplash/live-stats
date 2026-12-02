@@ -51,7 +51,7 @@ export function Overview({ stats }: { stats: Stats }) {
                     <span className="truncate">{player.name}</span>
                     <OnlineDot uuid={player.uuid} />
                   </span>
-                  <span className="block text-xs text-faint">Seen {formatAgo(new Date(player.updatedAt))}</span>
+                  <span className="block text-xs text-faint">{player.online ? 'Online now' : `Seen ${formatAgo(new Date(player.seen))}`}</span>
                 </span>
                 <span className="text-right">
                   <Num className="num block">{playTime.format(playTime.score(player))}</Num>

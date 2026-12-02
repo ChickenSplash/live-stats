@@ -4,7 +4,8 @@ import { useLive } from '../lib/live'
 export function LiveBadge() {
   const data = useLive()
   if (!data) return null
-  const names = data.players.map((p) => p.name).join(', ')
+  const playing = data.players.filter((p) => p.online)
+  const names = playing.map((p) => p.name).join(', ')
   return (
     <span
       className="flex items-center gap-2 border-2 border-edge bg-panel px-3 py-1.5 text-sm"
@@ -12,7 +13,7 @@ export function LiveBadge() {
     >
       <span className={`size-2.5 ${data.online ? 'live-dot bg-grass' : 'bg-redstone'}`} aria-hidden />
       <span className="pixel">{data.online ? 'Online' : 'Offline'}</span>
-      {data.online && <span className="num text-dim">{data.players.length} playing</span>}
+      {data.online && <span className="num text-dim">{playing.length} playing</span>}
     </span>
   )
 }
@@ -20,6 +21,6 @@ export function LiveBadge() {
 /** A small square on a player who's online now. */
 export function OnlineDot({ uuid }: { uuid: string }) {
   const data = useLive()
-  if (!data?.players.some((p) => p.uuid === uuid)) return null
+  if (!data?.players.some((p) => p.uuid === uuid && p.online)) return null
   return <span className="live-dot size-2 shrink-0 bg-grass" title="Online now" />
 }

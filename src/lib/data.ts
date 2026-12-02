@@ -2,28 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { categories, type Category, type Kind } from './categories'
 import { byUnitThenValue } from './format'
-import { useLive, type Live } from './live'
+import { useFeed, type Live, type Player } from './live'
 
-type Counts = Record<string, number>
+export type { Player }
 
-export type Player = {
-  uuid: string
-  name: string
-  /** When the server last saved this player's stats (on logout and every autosave), or now if they're online. */
-  updatedAt: string
-  stats: Record<string, Counts>
-}
-
-/** What scripts/collect.mjs writes to /data/stats.json. */
-type StatsFile = {
-  generatedAt: string
-  players: Player[]
+/** What scripts/collect.mjs writes to /data/assets.json: the game's names, and what has an icon. */
+type Assets = {
   labels: Record<Kind, Record<string, string>>
   icons: Record<Exclude<Kind, 'stat'>, string[]>
 }
 
 export type Stats = {
-  generatedAt: Date
+  /** Whether the Minecraft server is up, and when it was last heard from. */
+  online: boolean
+  updated: Date
   /** Most played first. */
   players: Player[]
   label: (kind: Kind, id: string) => string
@@ -71,15 +63,16 @@ function byPlayTime(a: Player, b: Player) {
   return playTime(b) - playTime(a)
 }
 
-function prepare(file: StatsFile): Stats {
+function prepare(live: Live, assets: Assets | undefined): Stats {
   const icons = {
-    item: new Set(file.icons.item),
-    entity: new Set(file.icons.entity),
+    item: new Set(assets?.icons.item),
+    entity: new Set(assets?.icons.entity),
   }
   return {
-    generatedAt: new Date(file.generatedAt),
-    players: [...file.players].sort(byPlayTime),
-    label: (kind, id) => file.labels[kind]?.[id] ?? humanise(id),
+    online: live.online,
+    updated: new Date(live.updated),
+    players: [...live.players].sort(byPlayTime),
+    label: (kind, id) => assets?.labels[kind]?.[id] ?? humanise(id),
     icon: (kind, id) => {
       if (kind === 'stat' || !icons[kind].has(id)) return undefined
       const [ns, path] = id.split(':')
@@ -89,38 +82,22 @@ function prepare(file: StatsFile): Stats {
 }
 
 /**
- * Whoever is online gets the numbers the server holds in memory, in place of the ones it last
- * saved: theirs are the only ones that can have moved since.
+ * Every player's statistics, from the live stream alone. The names and icons to show them with
+ * are fetched once; without them the page makes do with tidied-up ids.
  */
-function withLive(stats: Stats, live: Live | undefined): Stats {
-  if (!live?.players.length) return stats
-  const online = new Map(live.players.map((player) => [player.uuid, player]))
-  const now = new Date().toISOString()
-  const players = stats.players.map((player) => {
-    const current = online.get(player.uuid)
-    online.delete(player.uuid)
-    return current ? { ...current, updatedAt: now } : player
-  })
-  // Someone on for the first time, whose stats the server hasn't saved yet.
-  for (const current of online.values()) players.push({ ...current, updatedAt: now })
-  return { ...stats, players: players.sort(byPlayTime) }
-}
-
 export function useStats() {
-  const live = useLive()
-  const query = useQuery({
-    queryKey: ['stats'],
+  const { live, failed } = useFeed()
+  const assets = useQuery({
+    queryKey: ['assets'],
     queryFn: async () => {
-      const response = await fetch('/data/stats.json')
-      if (!response.ok) throw new Error(`stats.json: ${response.status}`)
-      return (await response.json()) as StatsFile
+      const response = await fetch('/data/assets.json')
+      if (!response.ok) throw new Error(`assets.json: ${response.status}`)
+      return (await response.json()) as Assets
     },
-    select: prepare,
-    // The server saves stats every few minutes, so there's no point asking more often.
-    refetchInterval: 60_000,
+    staleTime: Infinity,
   })
-  const data = useMemo(() => query.data && withLive(query.data, live), [query.data, live])
-  return { ...query, data }
+  const data = useMemo(() => live && prepare(live, assets.data), [live, assets.data])
+  return { data, isPending: !live && !failed, isError: !live && failed }
 }
 
 export function findCategory(slug: string | undefined) {

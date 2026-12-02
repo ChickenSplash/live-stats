@@ -3,8 +3,15 @@ import { unit } from './format'
 
 type Counts = Record<string, number>
 
-/** Someone on the server right now, with their statistics as the game holds them in memory. */
-export type LivePlayer = { uuid: string; name: string; stats: Record<string, Counts> }
+export type Player = {
+  uuid: string
+  name: string
+  online: boolean
+  /** When they were last on, in milliseconds since 1970. */
+  seen: number
+  /** As the game keeps them: type ("minecraft:mined"), then entry ("minecraft:stone"), then count. */
+  stats: Record<string, Counts>
+}
 
 /**
  * Something a player did since this page opened. type is a statistic's type ("minecraft:mined"),
@@ -12,27 +19,38 @@ export type LivePlayer = { uuid: string; name: string; stats: Record<string, Cou
  */
 export type Activity = { key: number; uuid: string; name: string; type: string; id: string; amount: number; at: number }
 
-export type Live = { online: boolean; players: LivePlayer[]; activity: Activity[] }
+/** Everything the site knows, all of it from the one stream. */
+export type Live = {
+  /** Whether the Minecraft server is up. */
+  online: boolean
+  /** When the server was last heard from, in milliseconds since 1970. */
+  updated: number
+  /** Everyone who has ever played. */
+  players: Player[]
+  activity: Activity[]
+}
 
-/** How often to look for the server while it's down. */
+/** live is undefined until the first snapshot; failed means the stream couldn't be opened at all. */
+type Feed = { live?: Live; failed: boolean }
+
+/** How often to try again while the stream can't be opened. */
 const RETRY_MS = 10_000
 /** More of the same from one player within this long adds to their entry instead of starting another. */
 const MERGE_MS = 20_000
 const KEPT = 30
 
-const nothing: Live = { online: false, players: [], activity: [] }
-let state: Live | undefined
+let feed: Feed = { failed: false }
 let source: EventSource | undefined
 let retry: ReturnType<typeof setTimeout> | undefined
 let nextKey = 0
 const listeners = new Set<() => void>()
 
-function set(next: Live) {
-  state = next
+function set(next: Feed) {
+  feed = next
   listeners.forEach((notify) => notify())
 }
 
-function merge(stats: LivePlayer['stats'], changes: LivePlayer['stats']) {
+function merge(stats: Player['stats'], changes: Player['stats']) {
   const next = { ...stats }
   for (const [type, counts] of Object.entries(changes)) next[type] = { ...next[type], ...counts }
   return next
@@ -66,8 +84,9 @@ function note(log: Activity[], player: { uuid: string; name: string }, type: str
 }
 
 /**
- * The live-stats mod's stream (mod/), through nginx: a snapshot of everyone online, then joins,
- * leaves and each second's changed numbers. The stream being open is what "online" means.
+ * The relay's stream (relay/), through nginx: a snapshot of every player, then joins, leaves and
+ * each second's changed numbers as the live-stats mod (mod/) in the Minecraft server sees them,
+ * and "offline" when the server goes away.
  */
 function connect() {
   let streamed = false
@@ -76,24 +95,31 @@ function connect() {
 
   function on<T>(name: string, apply: (data: T, live: Live) => Partial<Live>) {
     stream.addEventListener(name, (event) => {
+      const data = JSON.parse(event.data) as T
+      // Only a snapshot can start things off.
+      const live = feed.live ?? (name === 'snapshot' ? { online: false, updated: 0, players: [], activity: [] } : undefined)
+      if (!live) return
       streamed = true
-      const live = state ?? nothing
-      set({ ...live, online: true, ...apply(JSON.parse(event.data) as T, live) })
+      set({ failed: false, live: { ...live, ...apply(data, live) } })
     })
   }
-  on<{ players: LivePlayer[] }>('snapshot', (data) => ({ players: data.players }))
-  on<LivePlayer>('join', (player, live) => ({
+  const change = (players: Player[], uuid: string, to: Partial<Player>) =>
+    players.map((player) => (player.uuid === uuid ? { ...player, ...to } : player))
+
+  on<Pick<Live, 'online' | 'updated' | 'players'>>('snapshot', (data) => data)
+  on<Player>('join', (player, live) => ({
+    online: true,
     players: [...live.players.filter((p) => p.uuid !== player.uuid), player],
     activity: note(live.activity, player, 'join', '', 1),
   }))
-  on<{ uuid: string }>('leave', ({ uuid }, live) => {
+  on<{ uuid: string; seen: number }>('leave', ({ uuid, seen }, live) => {
     const player = live.players.find((p) => p.uuid === uuid)
     return {
-      players: live.players.filter((p) => p.uuid !== uuid),
+      players: change(live.players, uuid, { online: false, seen }),
       activity: player ? note(live.activity, player, 'leave', '', 1) : live.activity,
     }
   })
-  on<{ players: Record<string, LivePlayer['stats']> }>('update', (data, live) => {
+  on<{ players: Record<string, Player['stats']> }>('update', (data, live) => {
     let log = live.activity
     const players = live.players.map((player) => {
       const changes = data.players[player.uuid]
@@ -107,14 +133,19 @@ function connect() {
       }
       return { ...player, stats: merge(player.stats, changes) }
     })
-    return { players, activity: log }
+    return { online: true, updated: Date.now(), players, activity: log }
   })
+  on<{ updated: number }>('offline', ({ updated }, live) => ({
+    online: false,
+    updated,
+    players: live.players.map((player) => (player.online ? { ...player, online: false, seen: updated } : player)),
+  }))
 
-  // EventSource only reconnects by itself in some cases, so do it by hand in all of them. A
-  // stream that was working gets one quick retry before the server counts as down.
+  // EventSource only reconnects by itself in some cases, so do it by hand in all of them, soon
+  // if the stream had been working. What's on the page stays while it's away.
   stream.onerror = () => {
     stream.close()
-    if (!streamed) set({ ...(state ?? nothing), online: false, players: [] })
+    if (!streamed) set({ ...feed, failed: true })
     retry = setTimeout(connect, streamed ? 1000 : RETRY_MS)
   }
 }
@@ -130,7 +161,11 @@ function subscribe(notify: () => void) {
   }
 }
 
-/** Undefined until the server has answered or failed to. */
+export function useFeed(): Feed {
+  return useSyncExternalStore(subscribe, () => feed)
+}
+
+/** Undefined until the first snapshot arrives. */
 export function useLive(): Live | undefined {
-  return useSyncExternalStore(subscribe, () => state)
+  return useFeed().live
 }

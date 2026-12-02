@@ -14,11 +14,12 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
- * The HTTP side. GET /events is a Server-Sent Events stream: a "snapshot" of everyone online, then
- * "join", "leave" and "update" events as they happen. GET /stats is the latest snapshot as plain
- * JSON, for looking at with curl.
+ * The HTTP side. GET /events is a Server-Sent Events stream: a "snapshot" of every player, then
+ * "join", "leave" and "update" events as they happen. GET /stats is a snapshot as plain JSON,
+ * for looking at with curl.
  *
  * The server thread only ever drops strings into queues here. Each listener has its own thread
  * writing its queue out, so a slow or dead connection can't hold the game up.
@@ -33,16 +34,23 @@ final class Hub {
 
     private final HttpServer server;
     private final Set<BlockingQueue<String>> listeners = new HashSet<>();
-    private String snapshot = "{\"players\":[]}";
+    private final Supplier<BlockingQueue<String>> join;
+    private final Supplier<String> snapshot;
     private boolean stopped;
 
-    private Hub(HttpServer server) {
+    private Hub(HttpServer server, Supplier<BlockingQueue<String>> join, Supplier<String> snapshot) {
         this.server = server;
+        this.join = join;
+        this.snapshot = snapshot;
     }
 
-    static Hub start(int port) throws IOException {
+    /**
+     * join and snapshot are asked from HTTP threads and answer from the server thread (or with
+     * null if it can't): join by calling {@link #listen} there with a snapshot event.
+     */
+    static Hub start(int port, Supplier<BlockingQueue<String>> join, Supplier<String> snapshot) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
-        Hub hub = new Hub(server);
+        Hub hub = new Hub(server, join, snapshot);
         server.createContext("/events", hub::events);
         server.createContext("/stats", hub::stats);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -55,8 +63,7 @@ final class Hub {
     }
 
     /** Called from the server thread: never blocks. */
-    synchronized void publish(String snapshot, List<String> events) {
-        this.snapshot = snapshot;
+    synchronized void publish(List<String> events) {
         for (Iterator<BlockingQueue<String>> it = listeners.iterator(); it.hasNext(); ) {
             BlockingQueue<String> queue = it.next();
             for (String event : events) {
@@ -80,11 +87,14 @@ final class Hub {
         queue.add(CLOSE);
     }
 
-    /** Joins the stream with the current snapshot first, so nothing published after it is missed. */
-    private synchronized BlockingQueue<String> listen() {
+    /**
+     * Joins the stream, with a snapshot first. Called on the server thread, like publish, so
+     * the snapshot and what follows it line up exactly.
+     */
+    synchronized BlockingQueue<String> listen(String snapshot) {
         if (stopped || listeners.size() >= MAX_LISTENERS) return null;
         BlockingQueue<String> queue = new ArrayBlockingQueue<>(QUEUE_SIZE);
-        queue.add(event("snapshot", snapshot));
+        queue.add(snapshot);
         listeners.add(queue);
         return queue;
     }
@@ -93,15 +103,11 @@ final class Hub {
         listeners.remove(queue);
     }
 
-    private synchronized String snapshot() {
-        return snapshot;
-    }
-
     private void events(HttpExchange exchange) throws IOException {
         if (!allowed(exchange, "/events")) return;
-        BlockingQueue<String> queue = listen();
+        BlockingQueue<String> queue = join.get();
         if (queue == null) {
-            respond(exchange, 503, "text/plain", "Too many listeners\n");
+            respond(exchange, 503, "text/plain", "Too many listeners, or the server is busy or stopping\n");
             return;
         }
         try (exchange) {
@@ -127,7 +133,10 @@ final class Hub {
     }
 
     private void stats(HttpExchange exchange) throws IOException {
-        if (allowed(exchange, "/stats")) respond(exchange, 200, "application/json", snapshot());
+        if (!allowed(exchange, "/stats")) return;
+        String json = snapshot.get();
+        if (json == null) respond(exchange, 503, "text/plain", "The server is busy or stopping\n");
+        else respond(exchange, 200, "application/json", json);
     }
 
     private static boolean allowed(HttpExchange exchange, String path) throws IOException {

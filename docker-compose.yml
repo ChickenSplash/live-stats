@@ -3,21 +3,39 @@ services:
     build: .
     container_name: mc-stats
     hostname: mc-stats
-    networks: [edge]
+    networks: [edge, relay]
     restart: unless-stopped
     environment:
       # BlueMap's own web server, on the PC with the Minecraft server: live player markers only.
       BLUEMAP_URL: http://192.168.1.37:8100
-      # The live-stats mod (mod/) in the same server: live statistics and who's online.
-      LIVE_STATS_URL: http://192.168.1.37:8101
     volumes:
-      # Kept current by the PC (~/.local/bin/mc-stats-sync): stats from scripts/collect.mjs
-      # and BlueMap's rendered webroot.
+      # Kept current by the PC (~/.local/bin/mc-stats-sync): names, icons and skins from
+      # scripts/collect.mjs, and BlueMap's rendered webroot.
       - ./sync/data:/srv/data:ro
       - ./sync/map:/srv/www/map:ro
+
+  # Follows the live-stats mod in the Minecraft server and remembers every player's statistics,
+  # so the site has them while the PC is off. nginx proxies /live/events here.
+  relay:
+    build: relay
+    container_name: mc-stats-relay
+    hostname: mc-stats-relay
+    networks: [relay]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      LIVE_STATS_URL: http://192.168.1.37:8101
+    volumes:
+      - relay_state:/state
 
 networks:
   # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.
   edge:
     name: edge
     external: true
+  relay:
+
+volumes:
+  relay_state:

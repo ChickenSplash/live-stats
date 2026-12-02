@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Gathers everything the site reads into one folder, served at /data/:
-//   stats.json        every player's statistics, names, labels and the icons on offer
-//   icons/<kind>/...  item, block and spawn egg textures for the stats that appear
+// Gathers what the site shows beside the statistics themselves, into one folder served at /data/:
+//   assets.json       the game's name for every statistic, item, block and mob, and which have an icon
+//   icons/<kind>/...  item, block and spawn egg textures
 //   skins/<uuid>.png  player skins from Mojang, refreshed once a day
 //
-// Labels and icons come from the Minecraft client jar on this PC, so none of Mojang's
-// assets live in the repo.
+// The statistics come from the live-stats mod (mod/) through the relay (relay/), not from here.
+// Names and icons come from the Minecraft client jar on this PC, so none of Mojang's assets
+// live in the repo; they're only rebuilt when the jar changes.
 //
 //   node scripts/collect.mjs --server ~/Games/EEG-Season-8/data \
 //     --jar ~/.local/share/PrismLauncher/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar \
@@ -14,7 +15,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const { values: args } = parseArgs({
@@ -31,14 +32,6 @@ if (!args.server || !args.jar) {
 
 const SKIN_MAX_AGE = 24 * 60 * 60 * 1000
 
-// Which lang keys name the entries of each category, in the order to try them.
-const KINDS = {
-  'minecraft:custom': 'stat',
-  'minecraft:killed': 'entity',
-  'minecraft:killed_by': 'entity',
-}
-const LANG_PREFIXES = { stat: ['stat'], entity: ['entity'], item: ['item', 'block'] }
-
 const exists = (path) => stat(path).then(() => true, () => false)
 
 async function levelName(server) {
@@ -46,42 +39,26 @@ async function levelName(server) {
   return props.match(/^level-name=(.+)$/m)?.[1].trim() || 'world'
 }
 
-async function readPlayers(server) {
+/** Everyone the server has statistics for: only their ids, for fetching skins. */
+async function playerIds(server) {
   const world = join(server, await levelName(server))
   // 26.1 moved per-player data under players/
   let dir = join(world, 'players', 'stats')
   if (!(await exists(dir))) dir = join(world, 'stats')
-
-  const cache = JSON.parse(await readFile(join(server, 'usercache.json'), 'utf8').catch(() => '[]'))
-  const names = new Map(cache.map((entry) => [entry.uuid, entry.name]))
-
-  const players = []
-  for (const file of await readdir(dir)) {
-    if (!file.endsWith('.json')) continue
-    const uuid = file.slice(0, -5)
-    const path = join(dir, file)
-    const { stats = {} } = JSON.parse(await readFile(path, 'utf8'))
-    players.push({
-      uuid,
-      name: names.get(uuid) ?? uuid.slice(0, 8),
-      updatedAt: (await stat(path)).mtime.toISOString(),
-      stats,
-    })
-  }
-  return players
+  return (await readdir(dir)).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))
 }
 
-function labelsFor(players, lang) {
+/**
+ * The game's own names, by the kind of thing a statistic counts. Items and blocks share a
+ * kind, the item's name winning. Longer keys (potion effects, banner patterns) aren't names.
+ */
+function labelsFrom(lang) {
   const labels = { stat: {}, entity: {}, item: {} }
-  for (const player of players) {
-    for (const [category, entries] of Object.entries(player.stats)) {
-      const kind = KINDS[category] ?? 'item'
-      for (const id of Object.keys(entries)) {
-        if (id in labels[kind]) continue
-        const key = id.replace(':', '.')
-        const label = LANG_PREFIXES[kind].map((prefix) => lang[`${prefix}.${key}`]).find(Boolean)
-        if (label) labels[kind][id] = label
-      }
+  const kinds = [['stat', 'stat'], ['entity', 'entity'], ['block', 'item'], ['item', 'item']]
+  for (const [prefix, kind] of kinds) {
+    for (const [key, label] of Object.entries(lang)) {
+      const id = key.match(new RegExp(`^${prefix}\\.([a-z0-9_]+)\\.([a-z0-9_/]+)$`))
+      if (id) labels[kind][`${id[1]}:${id[2]}`] = label
     }
   }
   return labels
@@ -119,20 +96,14 @@ function lookalikes(path) {
   return names
 }
 
-// Unpacks the jar's item and block textures once, then copies the ones the stats need.
-async function copyIcons(jar, players, out) {
+// Unpacks the jar's item and block textures, then copies one for everything that has a name.
+async function copyIcons(jar, labels, out) {
   const tmp = await mkdtemp(join(tmpdir(), 'mc-stats-'))
   try {
     execFileSync('unzip', ['-qq', '-o', jar, 'assets/*/textures/item/*', 'assets/*/textures/block/*', '-d', tmp])
+    await rm(join(out, 'icons'), { recursive: true, force: true })
     const icons = { item: [], entity: [] }
-    const wanted = { item: new Set(), entity: new Set() }
-    for (const player of players) {
-      for (const [category, entries] of Object.entries(player.stats)) {
-        const kind = KINDS[category] ?? 'item'
-        if (kind === 'stat') continue
-        for (const id of Object.keys(entries)) wanted[kind].add(id)
-      }
-    }
+    const wanted = { item: Object.keys(labels.item), entity: Object.keys(labels.entity) }
     for (const kind of ['item', 'entity']) {
       for (const id of wanted[kind]) {
         const [ns, path] = id.split(':')
@@ -183,13 +154,19 @@ async function fetchSkin(uuid, out) {
 
 const out = args.out
 await mkdir(out, { recursive: true })
-const players = await readPlayers(args.server)
-const lang = JSON.parse(execFileSync('unzip', ['-p', args.jar, 'assets/minecraft/lang/en_us.json'], { maxBuffer: 1 << 24 }))
-const icons = await copyIcons(args.jar, players, out)
-for (const player of players) await fetchSkin(player.uuid, out)
+for (const uuid of await playerIds(args.server)) await fetchSkin(uuid, out)
+// What this folder held before the statistics moved to the mod.
+await rm(join(out, 'stats.json'), { force: true })
 
-const data = { generatedAt: new Date().toISOString(), players, labels: labelsFor(players, lang), icons }
+// The jar only changes with the game's version, so one build of the assets lasts until then.
+const jar = { name: basename(args.jar), modified: (await stat(args.jar)).mtimeMs }
+const built = await readFile(join(out, 'assets.json'), 'utf8').then(JSON.parse, () => null)
+if (built?.jar?.name === jar.name && built.jar.modified === jar.modified) process.exit(0)
+
+const lang = JSON.parse(execFileSync('unzip', ['-p', args.jar, 'assets/minecraft/lang/en_us.json'], { maxBuffer: 1 << 24 }))
+const labels = labelsFrom(lang)
+const icons = await copyIcons(args.jar, labels, out)
 // Written beside and renamed over, so nginx never serves half a file.
-await writeFile(join(out, 'stats.json.tmp'), JSON.stringify(data))
-await rename(join(out, 'stats.json.tmp'), join(out, 'stats.json'))
-console.log(`${players.length} players, ${icons.item.length} item and ${icons.entity.length} mob icons → ${out}`)
+await writeFile(join(out, 'assets.json.tmp'), JSON.stringify({ jar, labels, icons }))
+await rename(join(out, 'assets.json.tmp'), join(out, 'assets.json'))
+console.log(`${icons.item.length} item and ${icons.entity.length} mob icons → ${out}`)
