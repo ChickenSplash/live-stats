@@ -184,7 +184,8 @@ test('the activity page graphs a statistic over time and pages through the feed'
   await page.goto('/leaderboards/mined?stat=minecraft:stone')
   await page.getByRole('link', { name: 'History', exact: true }).click()
   await expect(page).toHaveURL(/\/activity\?cat=mined&stat=minecraft%3Astone/)
-  expect(asked.at(-1)).toContain('type=minecraft%3Amined&')
+  // The request follows the page a moment later.
+  await expect.poll(() => asked.at(-1)).toContain('type=minecraft%3Amined&')
   expect(asked.at(-1)).toContain('key=minecraft%3Astone')
 
   // 40 + 25 + 10 in the period, split by player in the legend.
