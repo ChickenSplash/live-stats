@@ -15,6 +15,7 @@ const VERBS: Record<string, string> = {
   'minecraft:crafted': 'Crafted',
   'minecraft:used': 'Used',
   'minecraft:broken': 'Broke',
+  'minecraft:picked_up': 'Picked up',
   'minecraft:dropped': 'Dropped',
   'minecraft:killed': 'Killed',
   'minecraft:killed_by': 'Killed by',
