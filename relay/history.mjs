@@ -42,6 +42,8 @@ export function openHistory(file) {
       amount INTEGER NOT NULL, at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS activity_player ON activity (player_id, id);
+    -- estimated_before: when the relay's own record begins, if backfill.mjs has filled in before it.
+    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
   `)
 
   const playerIds = new Map(db.prepare('SELECT uuid, id FROM players').all().map((row) => [row.uuid, row.id]))
@@ -157,6 +159,7 @@ export function openHistory(file) {
         hours: rows.map((row) => [row.hour, row.uuid, row.amount]),
         caughtUp: db.prepare('SELECT hour FROM catch_ups WHERE hour BETWEEN ? AND ?').all(...range).map((row) => row.hour),
         since: (db.prepare('SELECT MIN(hour) AS hour FROM gains_hour').get().hour ?? Math.floor(Date.now() / HOUR)) * HOUR,
+        estimatedBefore: db.prepare("SELECT value FROM meta WHERE key = 'estimated_before'").get()?.value,
       }
     },
 

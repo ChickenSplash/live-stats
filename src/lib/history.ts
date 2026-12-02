@@ -6,7 +6,7 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 /** What the relay answers at /api/history: [hour since 1970, player uuid, amount gained]. */
-export type Gains = { hours: [number, string, number][]; caughtUp: number[]; since: number }
+export type Gains = { hours: [number, string, number][]; caughtUp: number[]; since: number; estimatedBefore?: number }
 
 export const PERIODS = [
   { id: '24h', label: 'Last 24 hours', ms: DAY, by: ['hour'] },

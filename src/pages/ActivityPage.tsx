@@ -211,7 +211,9 @@ function History({ stats }: { stats: Stats }) {
             )}
 
             <p className="text-xs text-faint">
-              Recording since {bucketLabel(data!.since, 'hour', true)}: the game only keeps totals, so nothing earlier can be shown.
+              {data!.estimatedBefore
+                ? `Recorded as it happens since ${bucketLabel(data!.estimatedBefore, 'hour', true)}. Before that the game only kept totals, so those are spread over the hours each player was online: an estimate.`
+                : `Recording since ${bucketLabel(data!.since, 'hour', true)}: the game only keeps totals, so nothing earlier can be shown.`}
               {chart.marked && ' ▲ includes what was gained while the site had lost sight of the server.'}
             </p>
           </>
