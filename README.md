@@ -63,8 +63,8 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
 
 ## Pages
 
-- **Overview** (`/`): server totals, whoever is online now, the Live Activity feed (the latest
-  10 entries), and podiums for a few records
+- **Overview** (`/`): server totals, whoever is online now, podiums for a few records, and the
+  Live Activity feed (the latest 10 entries)
 - **Activity** (`/activity?cat=<category>&stat=<id>&period=<24h|7d|30d|90d|all>&by=<hour|day|week>`):
   a stacked bar chart of how much of a statistic was gained over time, a colour per player
   (the same player always the same colour; click a name to leave them out), with a table of

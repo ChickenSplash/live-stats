@@ -45,8 +45,6 @@ export function Overview({ stats }: { stats: Stats }) {
         )}
       </Section>
 
-      <LiveActivity stats={stats} />
-
       <Section title="Records" aside={<Link to="/leaderboards" className="text-sm text-grass hover:underline">All leaderboards</Link>}>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {records.map((record) => (
@@ -56,6 +54,8 @@ export function Overview({ stats }: { stats: Stats }) {
           ))}
         </ul>
       </Section>
+
+      <LiveActivity stats={stats} />
     </>
   )
 }

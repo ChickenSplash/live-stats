@@ -229,6 +229,11 @@ test('the history dropdowns are the site\'s own and choose from the keyboard too
   await expect(page).toHaveURL(/by=week/)
   await expect(each).toHaveText(/Per week/)
 
+  // General has no "everything", so changing to it lands on play time.
+  await page.getByRole('button', { name: /^Category/ }).click()
+  await page.getByRole('option', { name: 'General' }).click()
+  await expect(page.getByRole('button', { name: /^Statistic/ })).toHaveText(/Time played/i)
+
   await page.getByRole('button', { name: /^Whose activity/ }).click()
   await page.getByRole('option', { name: 'Alex' }).click()
   await expect(page.getByRole('button', { name: /^Whose activity/ })).toHaveText(/Alex/)

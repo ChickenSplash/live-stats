@@ -50,7 +50,8 @@ function History({ stats }: { stats: Stats }) {
   const all = 'all' in category ? category.all : undefined
   const list = useMemo(() => entries(stats.players, category), [stats.players, category])
   // General has no "everything" (its numbers are in different units), so it starts on play time.
-  const key = params.get('stat') ?? (all ? '' : 'minecraft:play_time')
+  // An empty stat is what changing category leaves behind, so it counts as none chosen.
+  const key = params.get('stat') || (all ? '' : 'minecraft:play_time')
   const period = PERIODS.find((p) => p.id === params.get('period')) ?? PERIODS[1]
   const by = (period.by as readonly By[]).find((b) => b === params.get('by')) ?? period.by[0]
 
