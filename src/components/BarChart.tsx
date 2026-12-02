@@ -14,7 +14,6 @@ export type Bar = {
 
 const HEIGHT = 280
 const MARGIN = { top: 12, right: 8, bottom: 34, left: 60 }
-const MAX_BAR = 36
 /** Bars are cut into blocks this tall, like the leaderboards' bars on their side. */
 const BLOCK = 12
 const CUT = 2
@@ -38,7 +37,7 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
   const plot = { width: Math.max(0, width - MARGIN.left - MARGIN.right), height: HEIGHT - MARGIN.top - MARGIN.bottom }
   const top = ticks.at(-1) || 1
   const band = plot.width / Math.max(1, bars.length)
-  const bar = Math.max(1, Math.min(MAX_BAR, band - (band > 8 ? 4 : 1)))
+  const bar = Math.max(1, band - (band > 8 ? 4 : 1))
   const pattern = useId()
   const floor = MARGIN.top + plot.height
   const y = (n: number) => MARGIN.top + plot.height * (1 - n / top)
