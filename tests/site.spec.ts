@@ -60,16 +60,37 @@ test('the map tab works without stats', async ({ page }) => {
   await expect(page.getByTitle('3D map of the world')).toHaveAttribute('src', '/map/')
 })
 
+/** What nginx passes on from the live-stats mod: one snapshot, then the stream ends. */
+function stream(players: object[]) {
+  return { contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({ players })}\n\n` }
+}
+
+const someone = {
+  uuid: '00000000-0000-0000-0000-000000000000',
+  name: 'Someone',
+  stats: { 'minecraft:custom': { 'minecraft:play_time': 20 * 3600 * 100_000, 'minecraft:jump': 1234567 } },
+}
+
 test('the live badge shows whether the server is up', async ({ page }) => {
-  await page.route('/status.json', (route) => route.fulfill({ json: { online: false } }))
+  await page.route('/live/events', (route) => route.fulfill({ status: 204 }))
   await page.goto('/')
   await expect(page.getByText('Offline', { exact: true })).toBeVisible()
 
-  await page.unroute('/status.json')
-  await page.route('/status.json', (route) =>
-    route.fulfill({ json: { players: [{ uuid: '00000000-0000-0000-0000-000000000000', name: 'Someone' }] } }),
-  )
+  await page.unroute('/live/events')
+  await page.route('/live/events', (route) => route.fulfill(stream([someone])))
   await page.reload()
   await expect(page.getByText('Online', { exact: true })).toBeVisible()
   await expect(page.getByText('1 playing')).toBeVisible()
+})
+
+test('players online show the numbers from the live stream', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.route('/live/events', (route) => route.fulfill(stream([someone])))
+  await page.goto('/')
+  // Not in the saved stats at all, and far ahead on play time, so they lead the list.
+  await page.getByRole('link', { name: /Someone/ }).first().click()
+  await expect(page).toHaveURL(/\/players\/Someone/)
+  await expect(page.getByText('1,234,567')).toBeVisible()
+  // A made-up player has no skin to load.
+  expect(errors.filter((e) => !e.includes('404'))).toEqual([])
 })

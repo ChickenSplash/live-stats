@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "live-stats",
+  "version": "1.0.0",
+  "name": "Live Stats",
+  "description": "Streams online players' statistics over HTTP (Server-Sent Events) for the EEG stats site.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["dev.chickensplash.livestats.LiveStats"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "fabric-lifecycle-events-v1": "*",
+    "java": ">=25"
+  }
+}

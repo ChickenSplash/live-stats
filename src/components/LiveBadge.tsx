@@ -1,8 +1,8 @@
 import { useLive } from '../lib/live'
 
-/** Server up or down, and who's on. Players hidden from BlueMap (spectators, vanished) don't count. */
+/** Server up or down, and who's on: everyone, spectators included. */
 export function LiveBadge() {
-  const { data } = useLive()
+  const data = useLive()
   if (!data) return null
   const names = data.players.map((p) => p.name).join(', ')
   return (
@@ -19,7 +19,7 @@ export function LiveBadge() {
 
 /** A small square on a player who's online now. */
 export function OnlineDot({ uuid }: { uuid: string }) {
-  const { data } = useLive()
+  const data = useLive()
   if (!data?.players.some((p) => p.uuid === uuid)) return null
   return <span className="live-dot size-2 shrink-0 bg-grass" title="Online now" />
 }

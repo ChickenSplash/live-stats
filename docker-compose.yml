@@ -8,6 +8,8 @@ services:
     environment:
       # BlueMap's own web server, on the PC with the Minecraft server: live player markers only.
       BLUEMAP_URL: http://192.168.1.37:8100
+      # The live-stats mod (mod/) in the same server: live statistics and who's online.
+      LIVE_STATS_URL: http://192.168.1.37:8101
     volumes:
       # Kept current by the PC (~/.local/bin/mc-stats-sync): stats from scripts/collect.mjs
       # and BlueMap's rendered webroot.

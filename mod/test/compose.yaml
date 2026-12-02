@@ -1,0 +1,25 @@
+# A throwaway server for trying the mod: flat world, offline mode, nothing forwarded.
+#   ../build.sh && docker compose up -d --wait
+#   curl -N localhost:8111/events
+# Carpet is here for fake players: docker exec live-stats-test rcon-cli player Bot spawn
+name: live-stats-test
+services:
+  mc:
+    image: itzg/minecraft-server:java25
+    container_name: live-stats-test
+    ports:
+      - "127.0.0.1:8111:8101/tcp"
+      - "127.0.0.1:25599:25565/tcp"
+    environment:
+      EULA: "TRUE"
+      TYPE: FABRIC
+      VERSION: "26.3"
+      FABRIC_LOADER_VERSION: "0.20.1"
+      MODRINTH_PROJECTS: "fabric-api,carpet"
+      ONLINE_MODE: "false"
+      LEVEL_TYPE: "minecraft:flat"
+      VIEW_DISTANCE: "4"
+      MEMORY: 2G
+    volumes:
+      - ./data:/data
+      - ../build/jar:/mods:ro

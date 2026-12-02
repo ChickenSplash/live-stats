@@ -12,6 +12,9 @@ services:
     environment:
       # The Minecraft server's BlueMap on this PC, reached through Docker Desktop.
       BLUEMAP_URL: http://host.docker.internal:8100
+      # The live-stats mod in the same server, or the test server from mod/test:
+      # LIVE_STATS_URL=http://host.docker.internal:8111 docker compose ... up -d
+      LIVE_STATS_URL: ${LIVE_STATS_URL:-http://host.docker.internal:8101}
     ports:
       - '127.0.0.1:8097:80'
     volumes:

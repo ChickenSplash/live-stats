@@ -39,9 +39,12 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then
   every statistic they have
-- **Live badge** (header): `/status.json` is BlueMap's overworld player list (every visible
-  online player, those in other dimensions marked foreign), or `{"online":false}` while
-  BlueMap, and so the server, is unreachable. Polled every 30 s; online players also get a dot.
+- **Live** (`/live/events`): a Server-Sent Events stream from the live-stats mod inside the
+  Minecraft server (`mod/`, see below), proxied by nginx. It carries everyone online
+  (spectators included) with their statistics as the game holds them in memory, then joins,
+  leaves and each second's changed numbers. The page lays those over `stats.json`, and the
+  header badge and the dots on online players come from it too: the stream being open is what
+  "online" means. While the server is down nginx answers 204 and the page retries every 10 s.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
 
@@ -73,3 +76,31 @@ sits on the `edge` network with no published port; the tunnel's public hostname
 `eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. `./sync/data` (stats) and
 `./sync/map` (BlueMap's webroot) are mounted read-only and kept current from the PC every five
 minutes (collect, then rsync with a key that can only write into `./sync`).
+
+## The live-stats mod
+
+`mod/` is a small server-side Fabric mod (players install nothing). Once a second, on the
+server thread, it compares every online player's statistics with what it last sent and streams
+the differences over HTTP on port 8101 (`LIVE_STATS_PORT` to change it):
+
+- `GET /events`: Server-Sent Events. `snapshot` (everyone online, with all their statistics),
+  then `join`, `leave` and `update` (only the numbers that changed), and a keep-alive comment
+  every 15 seconds. At most 50 listeners; one that falls far behind is dropped.
+- `GET /stats`: the latest snapshot as JSON, for `curl`.
+
+It only reads, and only what the site publishes anyway, but the port should still be reachable
+from the web server alone (nginx's `LIVE_STATS_URL`), never from the internet.
+
+Build it with `mod/build.sh [server data folder]`: plain `javac` in Docker against that
+server's own jars (Minecraft 26.x is unobfuscated, so there is no Gradle or Loom), giving
+`mod/build/jar/live-stats-<version>.jar` for the server's `mods/` folder. It needs Fabric API
+there. After a Minecraft update, rebuild against the new server and try it on the test server
+first:
+
+```
+mod/build.sh
+cd mod/test && docker compose up -d --wait        # flat world, offline mode, Carpet for fake players
+docker exec live-stats-test rcon-cli player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
+curl -N localhost:8111/events
+LIVE_STATS_URL=http://host.docker.internal:8111 docker compose -f dev/docker-compose.yml up -d --build   # the site against it
+```

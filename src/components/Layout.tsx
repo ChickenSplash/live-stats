@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { useStats } from '../lib/data'
 import { formatAgo } from '../lib/format'
+import { useLive } from '../lib/live'
 import { LiveBadge } from './LiveBadge'
 
 export const ADDRESS = 'eeg.chickensplash.dpdns.org'
@@ -14,6 +15,7 @@ const NAV = [
 
 export function Layout({ children }: { children: ReactNode }) {
   const { data } = useStats()
+  const live = useLive()
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -39,7 +41,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <main className="flex flex-1 flex-col gap-6">{children}</main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-edge pt-4 text-sm text-faint">
-        <span>{data ? `Stats collected ${formatAgo(data.generatedAt)}` : 'Stats from the server'}</span>
+        <span>
+          {data ? `Stats collected ${formatAgo(data.generatedAt)}` : 'Stats from the server'}
+          {live?.online && live.players.length > 0 && ' · live for players online'}
+        </span>
         <CopyAddress />
       </footer>
     </div>

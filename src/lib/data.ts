@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { categories, type Category, type Kind } from './categories'
 import { byUnitThenValue } from './format'
+import { useLive, type Live } from './live'
 
 type Counts = Record<string, number>
 
 export type Player = {
   uuid: string
   name: string
-  /** When the server last saved this player's stats: on logout, and every autosave while online. */
+  /** When the server last saved this player's stats (on logout and every autosave), or now if they're online. */
   updatedAt: string
   stats: Record<string, Counts>
 }
@@ -64,15 +66,19 @@ export function humanise(id: string) {
     .join(' ')
 }
 
+function byPlayTime(a: Player, b: Player) {
+  const playTime = (player: Player) => value(player, 'minecraft:custom', 'minecraft:play_time')
+  return playTime(b) - playTime(a)
+}
+
 function prepare(file: StatsFile): Stats {
   const icons = {
     item: new Set(file.icons.item),
     entity: new Set(file.icons.entity),
   }
-  const playTime = (player: Player) => value(player, 'minecraft:custom', 'minecraft:play_time')
   return {
     generatedAt: new Date(file.generatedAt),
-    players: [...file.players].sort((a, b) => playTime(b) - playTime(a)),
+    players: [...file.players].sort(byPlayTime),
     label: (kind, id) => file.labels[kind]?.[id] ?? humanise(id),
     icon: (kind, id) => {
       if (kind === 'stat' || !icons[kind].has(id)) return undefined
@@ -82,8 +88,27 @@ function prepare(file: StatsFile): Stats {
   }
 }
 
+/**
+ * Whoever is online gets the numbers the server holds in memory, in place of the ones it last
+ * saved: theirs are the only ones that can have moved since.
+ */
+function withLive(stats: Stats, live: Live | undefined): Stats {
+  if (!live?.players.length) return stats
+  const online = new Map(live.players.map((player) => [player.uuid, player]))
+  const now = new Date().toISOString()
+  const players = stats.players.map((player) => {
+    const current = online.get(player.uuid)
+    online.delete(player.uuid)
+    return current ? { ...current, updatedAt: now } : player
+  })
+  // Someone on for the first time, whose stats the server hasn't saved yet.
+  for (const current of online.values()) players.push({ ...current, updatedAt: now })
+  return { ...stats, players: players.sort(byPlayTime) }
+}
+
 export function useStats() {
-  return useQuery({
+  const live = useLive()
+  const query = useQuery({
     queryKey: ['stats'],
     queryFn: async () => {
       const response = await fetch('/data/stats.json')
@@ -94,6 +119,8 @@ export function useStats() {
     // The server saves stats every few minutes, so there's no point asking more often.
     refetchInterval: 60_000,
   })
+  const data = useMemo(() => query.data && withLive(query.data, live), [query.data, live])
+  return { ...query, data }
 }
 
 export function findCategory(slug: string | undefined) {
