@@ -82,9 +82,11 @@ only the client can draw items. It adds an **Export icons** button to the pause 
 can only be drawn with a world loaded; any world or server will do). That draws every item a
 page of 48 at a time on black and then white, photographs both, works out each pixel's colour
 and transparency from the pair, and saves `icon-export/<namespace>/<item>.png` in the game
-folder, with `index.json` saying which version made it and when. `collect.mjs` ignores exports
-from before 1.0.2, which drew hundreds a page and overflowed the game's item atlas, swapping
-icons. Export again after a Minecraft update.
+folder, with `index.json` saying which version made it and when. Each photograph waits for a
+few frames to be drawn (a window in the background draws few) and is retaken if its background
+is the wrong colour. `collect.mjs` ignores exports from before 1.0.3, which could swap icons:
+too many a page overflowed the game's item atlas, and a photograph could hold the page before.
+Export again after a Minecraft update.
 
 ```
 icons/build.sh        # javac in Docker against Prism's client jar → icons/build/jar/icon-export-<version>.jar

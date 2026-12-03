@@ -167,12 +167,16 @@ function lookalikes(path, depth = 0) {
 }
 
 // The icon export, if there is one to trust: what made it and when, or null. Exports before
-// icon-export 1.0.2 (which wrote no "exporter") could have icons in each other's places.
+// icon-export 1.0.3 could have icons in each other's places: 1.0.1 overflowed the game's item
+// atlas, and both it and 1.0.2 could photograph a page before it was drawn.
+const TRUSTED_EXPORTER = [1, 0, 3]
 async function renderedExport(dir) {
   if (!dir) return null
   const index = await readFile(join(dir, 'index.json'), 'utf8').then(JSON.parse, () => null)
-  if (!index?.exporter) {
-    console.warn(`Not using the icon export in ${dir}: missing, or made before icon-export 1.0.2`)
+  const version = String(index?.exporter ?? '0').split('.').map(Number)
+  const newer = TRUSTED_EXPORTER.findIndex((n, i) => (version[i] ?? 0) !== n)
+  if (newer !== -1 && !((version[newer] ?? 0) > TRUSTED_EXPORTER[newer])) {
+    console.warn(`Not using the icon export in ${dir}: missing, or made before icon-export ${TRUSTED_EXPORTER.join('.')}`)
     return null
   }
   return { dir, exported: index.exported, minecraft: index.minecraft }

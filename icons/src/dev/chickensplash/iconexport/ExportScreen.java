@@ -26,8 +26,10 @@ import net.minecraft.world.item.Items;
  * on black and once on white, which between them give each pixel's colour and how see-through
  * it is. Each item is then cut out as a {@value #SIZE} pixel PNG with a transparent background.
  *
- * Driven by the screen's ticks (20 a second): a page is shown for a few frames before each
- * photograph, and the photograph is taken before the next frame is drawn, so it holds the page.
+ * Driven by the screen's ticks: a page is shown for a few frames before each photograph. Frames,
+ * not ticks, as a window in the background draws far fewer of them, and a photograph taken too
+ * soon holds the last page. As a check, a photograph whose background isn't the colour it should
+ * be (the previous one still showing) is thrown away and taken again.
  */
 final class ExportScreen extends Screen {
     /** Pixels an icon comes out at: four times the game's own 16, so they stay sharp. */
@@ -35,7 +37,7 @@ final class ExportScreen extends Screen {
     /** An icon and the gap around it, in window pixels. Both multiples of 4 (see extractRenderState). */
     private static final int CELL = SIZE + 8;
     private static final int MARGIN = 4;
-    /** Ticks to let a page settle before photographing it. */
+    /** Ticks, and frames drawn, to let a page settle before photographing it. */
     private static final int SETTLE = 3;
     /**
      * Items a page, at most. The game draws GUI items through a shared atlas, and with hundreds
@@ -53,8 +55,11 @@ final class ExportScreen extends Screen {
     private int page;
     private Step step = Step.BLACK;
     private int ticks;
+    /** Frames drawn since the page or its background last changed. */
+    private int frames;
     private NativeImage onBlack;
     private int written;
+    private int retries;
     private String failure;
 
     ExportScreen(Screen parent, Path out) {
@@ -88,16 +93,23 @@ final class ExportScreen extends Screen {
     @Override
     public void tick() {
         if (step == Step.DONE || step == Step.WAITING_BLACK || step == Step.WAITING_WHITE) return;
-        if (++ticks < SETTLE) return;
+        if (++ticks < SETTLE || frames < SETTLE) return;
         ticks = 0;
         boolean black = step == Step.BLACK;
         step = black ? Step.WAITING_BLACK : Step.WAITING_WHITE;
         Screenshot.takeScreenshot(minecraft.gameRenderer.mainRenderTarget(), image -> {
             if (step == Step.DONE) {
                 image.close();
+            } else if (!background(image, black ? 0xFF000000 : 0xFFFFFFFF)) {
+                // Not drawn yet: try again once a few more frames are.
+                image.close();
+                step = black ? Step.BLACK : Step.WHITE;
+                frames = 0;
+                if (++retries > 100) fail("The window never showed the page (is the game minimised?)");
             } else if (black) {
                 onBlack = image;
                 step = Step.WHITE;
+                frames = 0;
             } else {
                 try (image) {
                     cutOut(onBlack, image);
@@ -114,6 +126,7 @@ final class ExportScreen extends Screen {
 
     private void nextPage() {
         page++;
+        frames = 0;
         if (page * perPage < items.size()) {
             step = Step.BLACK;
             return;
@@ -163,6 +176,16 @@ final class ExportScreen extends Screen {
         }
     }
 
+    /** Whether the photograph's corners, which no icon reaches, are the background colour. */
+    private static boolean background(NativeImage image, int colour) {
+        int right = image.getWidth() - 1;
+        int bottom = image.getHeight() - 1;
+        for (int pixel : new int[] {image.getPixel(0, 0), image.getPixel(right, 0), image.getPixel(0, bottom), image.getPixel(right, bottom)}) {
+            if ((pixel | 0xFF000000) != colour) return false;
+        }
+        return true;
+    }
+
     /**
      * A pixel drawn over black and over white: how much the white shows through is how
      * see-through it is, and the black copy divided by its opacity is its own colour.
@@ -201,6 +224,7 @@ final class ExportScreen extends Screen {
         }
         // Scaled so one unit is 4 window pixels whatever the GUI scale: a 16 unit item is then
         // SIZE pixels, and the cells (multiples of 4 pixels) fall on whole units.
+        frames++;
         float scale = 4f / minecraft.getWindow().getGuiScale();
         graphics.pose().pushMatrix();
         graphics.pose().scale(scale, scale);
