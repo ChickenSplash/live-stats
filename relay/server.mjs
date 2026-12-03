@@ -10,7 +10,7 @@
 //   STATE_FILE      where to keep the state between restarts; the history goes beside it
 //   PORT            to listen on
 //
-//   GET /events     the stream: snapshot, then join, leave, update, activity, perf, offline
+//   GET /events     the stream: snapshot, then join, leave, update, inventory, activity, perf, offline
 //   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
 //   GET /activity   ?before=&limit=&player= → older feed rows
 //   GET /perf       ?from=&to=&step= → how the server coped, in buckets of step minutes
@@ -43,7 +43,7 @@ const PERF_RECENT = 120
 /** Perf buckets the page may ask for, in minutes. */
 const PERF_STEPS = new Set([1, 5, 15, 60, 360, 1440])
 
-/** uuid → { uuid, name, online, seen, stats } */
+/** uuid → { uuid, name, online, seen, stats, inventory } */
 let players = new Map()
 /** Whether the Minecraft server is up, which is to say whether the mod's stream is open. */
 let online = false
@@ -126,6 +126,11 @@ function apply(name, data) {
     if (!player) return
     Object.assign(player, { online: false, seen: data.seen })
     rows = [history.note(player, 'leave', '', 1, at)]
+  } else if (name === 'inventory') {
+    // Only what changed: the whole inventory comes with join and the snapshot.
+    const player = players.get(data.uuid)
+    if (!player) return
+    player.inventory = mergeInventory(player.inventory, data.inventory)
   } else if (name === 'update') {
     for (const [uuid, changes] of Object.entries(data.players)) {
       const player = players.get(uuid)
@@ -137,6 +142,16 @@ function apply(name, data) {
     return
   }
   broadcast(event(name, data) + rows.map((row) => event('activity', row)).join(''))
+}
+
+/** An inventory with changes folded in: slots set to null were emptied. */
+function mergeInventory(inventory, changes) {
+  const slots = { ...inventory?.slots }
+  for (const [slot, item] of Object.entries(changes.slots ?? {})) {
+    if (item === null) delete slots[slot]
+    else slots[slot] = item
+  }
+  return { ...inventory, ...changes, slots }
 }
 
 function wentOffline(reason) {

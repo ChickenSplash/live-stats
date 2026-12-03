@@ -41,8 +41,9 @@ import org.slf4j.LoggerFactory;
  * The one source of everybody's statistics. At start it reads every player's saved statistics
  * from the world; from then on, once a second on the server thread, it compares each online
  * player's counters with what it last sent and hands the differences to the {@link Hub}, which
- * streams them to whoever is listening. Everyone online counts, spectators included. Alongside,
- * once a second, how the server is coping ({@link Perf}).
+ * streams them to whoever is listening. Everyone online counts, spectators included. What each
+ * carries goes the same way ({@link Inventories}), read from their saved data for those who are
+ * off. Alongside, once a second, how the server is coping ({@link Perf}).
  */
 public final class LiveStats implements DedicatedServerModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("live-stats");
@@ -57,6 +58,9 @@ public final class LiveStats implements DedicatedServerModInitializer {
         JsonObject stats = new JsonObject();
         /** What has been sent of an online player's counters. */
         Object2IntOpenHashMap<Stat<?>> sent = new Object2IntOpenHashMap<>();
+        /** What they carry ({@link Inventories}): as last seen, for those who are off. */
+        JsonObject inventory;
+        Inventories.Sent sentInventory = new Inventories.Sent();
     }
 
     private final Map<UUID, Tracked> players = new LinkedHashMap<>();
@@ -172,6 +176,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         } catch (IOException | RuntimeException e) {
             LOG.warn("No usable usercache.json, players not seen this run go by the start of their id");
         }
+        Path saves = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
         Path dir = server.getWorldPath(LevelResource.PLAYER_STATS_DIR);
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.json")) {
             for (Path file : files) {
@@ -182,6 +187,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
                     player.seen = Files.getLastModifiedTime(file).toMillis();
                     JsonObject saved = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("stats");
                     if (saved != null) player.stats = saved;
+                    player.inventory = savedInventory(server, saves.resolve(id + ".dat"));
                     players.put(UUID.fromString(id), player);
                 } catch (IOException | RuntimeException e) {
                     LOG.warn("Skipping {}: {}", file.getFileName(), e.toString());
@@ -189,6 +195,16 @@ public final class LiveStats implements DedicatedServerModInitializer {
             }
         } catch (IOException e) {
             LOG.warn("Could not read saved stats from {}", dir, e);
+        }
+    }
+
+    private static JsonObject savedInventory(MinecraftServer server, Path file) {
+        if (!Files.isRegularFile(file)) return null;
+        try {
+            return Inventories.saved(file, server.registryAccess());
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("No inventory from {}: {}", file.getFileName(), e.toString());
+            return null;
         }
     }
 
@@ -214,6 +230,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             player.online = false;
             player.seen = System.currentTimeMillis();
             player.sent = new Object2IntOpenHashMap<>();
+            player.sentInventory = new Inventories.Sent();
             JsonObject left = new JsonObject();
             left.addProperty("uuid", uuid.toString());
             left.addProperty("seen", player.seen);
@@ -234,10 +251,23 @@ public final class LiveStats implements DedicatedServerModInitializer {
             // Start over from the counters themselves rather than trust what was read from disk.
             player.stats = new JsonObject();
             player.sent = new Object2IntOpenHashMap<>();
+            player.sentInventory = new Inventories.Sent();
         }
         JsonObject changed = changes(player, online.getStats());
-        if (joined) events.add(Hub.event("join", json(uuid, player).toString()));
-        else if (changed.size() > 0) updates.add(uuid.toString(), changed);
+        JsonObject carried = Inventories.changes(online, player.sentInventory, joined, online.level().registryAccess());
+        if (joined) {
+            player.inventory = carried;
+            events.add(Hub.event("join", json(uuid, player).toString()));
+            return;
+        }
+        if (changed.size() > 0) updates.add(uuid.toString(), changed);
+        if (carried != null) {
+            Inventories.apply(player.inventory, carried);
+            JsonObject inventory = new JsonObject();
+            inventory.addProperty("uuid", uuid.toString());
+            inventory.add("inventory", carried);
+            events.add(Hub.event("inventory", inventory.toString()));
+        }
     }
 
     /** Brings what was sent for this player up to date, and returns only what moved. */
@@ -287,6 +317,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         json.addProperty("online", player.online);
         json.addProperty("seen", player.seen);
         json.add("stats", player.stats);
+        if (player.inventory != null) json.add("inventory", player.inventory);
         return json;
     }
 }

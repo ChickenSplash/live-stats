@@ -34,13 +34,21 @@ const sample = (changes: object = {}) => ({
 /** What the relay sends: one snapshot, then optionally more events, then (here) the stream ends. */
 function stream(
   players: object[],
-  { online = true, activity = [] as Row[], update, then, perf = [] as object[] }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[] } = {},
+  {
+    online = true,
+    activity = [] as Row[],
+    update,
+    then,
+    perf = [] as object[],
+    events = [] as [string, object][],
+  }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[]; events?: [string, object][] } = {},
 ) {
   const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
   const body =
     event('snapshot', { online, updated: Date.now(), players, activity, perf }) +
     (update ? event('update', { players: update }) : '') +
-    (then ? event('activity', then) : '')
+    (then ? event('activity', then) : '') +
+    events.map(([name, data]) => event(name, data)).join('')
   return { contentType: 'text/event-stream', body }
 }
 
@@ -100,8 +108,9 @@ test('a player card opens their page', async ({ page }) => {
   await page.getByRole('link', { name: /Alex.*Seen/ }).click()
   await expect(page).toHaveURL('/players/Alex')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alex')
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click()
   await page.getByRole('link', { name: 'Mined', exact: true }).click()
-  await expect(page).toHaveURL(/\?tab=mined$/)
+  await expect(page).toHaveURL(/\?view=stats&tab=mined$/)
   await expect(page.getByRole('link', { name: 'Stone 120' })).toBeVisible()
 })
 
@@ -158,7 +167,7 @@ test('numbers follow the stream', async ({ page }) => {
   const errors = watchErrors(page)
   const jumped = { [steve.uuid]: { 'minecraft:custom': { 'minecraft:jump': 1234999 } } }
   await serve(page, stream([steve, alex], { update: jumped }))
-  await page.goto('/players/Steve')
+  await page.goto('/players/Steve?view=stats')
   await expect(page.getByText('1,234,999')).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -393,4 +402,68 @@ test('on a wide screen the sidebar stays beside the page', async ({ page }, info
   // The page sits beside it, not under it.
   const main = await page.getByRole('main').boundingBox()
   expect(main!.x).toBeGreaterThanOrEqual((await sidebar.boundingBox())!.width)
+})
+
+/** An item as the mod sends it, its tooltip being its name and any further lines. */
+const item = (id: string, count: number, name: string, more: object = {}, lines: object[][] = []) => ({
+  id, count, tooltip: [[{ text: name, colour: '#ffffff' }], ...lines], ...more,
+})
+const sword = item('minecraft:diamond_sword', 1, 'Diamond Sword', { damage: 100, maxDamage: 1561, glint: true }, [
+  [{ text: 'Sharpness V', colour: '#aaaaaa' }],
+])
+const carrying = {
+  ...steve,
+  inventory: {
+    selected: 1, health: 15, maxHealth: 20, food: 18, level: 12, progress: 0.5,
+    slots: { '0': sword, '1': item('minecraft:cobblestone', 64, 'Cobblestone'), head: item('minecraft:iron_helmet', 1, 'Iron Helmet') },
+  },
+}
+
+test("a player's page opens on what they carry, with each item's tooltip", async ({ page }) => {
+  const errors = watchErrors(page)
+  await serve(page, stream([carrying, alex]))
+  await page.goto('/players/Steve')
+  await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toHaveAttribute('aria-current', 'page')
+  const vitals = page.getByRole('list', { name: 'Vitals' })
+  await expect(vitals).toContainText('15 / 20')
+  await expect(vitals).toContainText('18 / 20')
+  await expect(vitals).toContainText('50% to level 13')
+  // What's in hand is described to start with; a single item has no count shown.
+  await expect(page.getByRole('heading', { level: 3, name: 'Cobblestone' })).toBeVisible()
+  await expect(page.getByText('64 in the stack · in hand')).toBeVisible()
+  await page.getByRole('button', { name: 'Diamond Sword' }).hover()
+  await expect(page.getByRole('heading', { level: 3, name: 'Diamond Sword' })).toBeVisible()
+  await expect(page.getByText('Sharpness V')).toBeVisible()
+  await expect(page.getByText('Durability 1,461 / 1,561')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Iron Helmet' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('inventories follow the stream, counts flashing as they change', async ({ page }) => {
+  // The second connection brings changes, as if they had just happened.
+  let opened = 0
+  const changes = { selected: 1, health: 15, maxHealth: 20, food: 18, level: 12, progress: 0.5, slots: { '0': null, '1': item('minecraft:cobblestone', 63, 'Cobblestone'), '2': item('minecraft:torch', 5, 'Torch') } }
+  await page.route('/live/events', (route) =>
+    route.fulfill(stream([carrying], { events: opened++ ? [['inventory', { uuid: steve.uuid, inventory: changes }]] : [] })),
+  )
+  await page.goto('/players/Steve')
+  await expect(page.getByRole('button', { name: 'Cobblestone, 64' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cobblestone, 63' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Torch, 5' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Diamond Sword' })).toHaveCount(0)
+  // The changed count and the new stack are both caught mid-flash.
+  for (const count of ['63', '5']) {
+    const flashing = await page.getByText(count, { exact: true }).evaluate((el) => el.getAnimations().length > 0)
+    expect(flashing).toBe(true)
+  }
+})
+
+test('the statistics are a tab away on a player page', async ({ page }) => {
+  await serve(page, stream([carrying]))
+  await page.goto('/players/Steve')
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click()
+  await expect(page).toHaveURL(/view=stats/)
+  await expect(page.getByRole('navigation', { name: 'Categories' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Vitals' })).toHaveCount(0)
 })

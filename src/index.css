@@ -122,6 +122,34 @@
   }
 }
 
+/*
+ * The shimmer on enchanted items: a purple sheen sweeping across, cut to the item's shape by a
+ * mask of its own icon (set where it's used).
+ */
+@utility glint {
+  background: linear-gradient(115deg, transparent 35%, rgb(180 110 255 / 0.7) 50%, transparent 65%) 0 0 / 300% 100%;
+  mix-blend-mode: screen;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  pointer-events: none;
+  animation: glint-sweep 3s linear infinite;
+}
+@keyframes glint-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glint {
+    animation: none;
+    background: rgb(180 110 255 / 0.25);
+  }
+}
+
 /* A chunky progress bar, cut into blocks. */
 @utility blocks {
   background-color: var(--color-grass);

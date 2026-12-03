@@ -106,8 +106,13 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
 - **Players** (`/players`): everyone who has played, most played first, with a search
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
   Statistics screen; item and mob sections also have an "everything" board
-- **Player** (`/players/:name?tab=<category>`): headline numbers with the player's rank, then
-  every statistic they have
+- **Player** (`/players/:name?view=inventory|stats&tab=<category>`): headline numbers with the
+  player's rank, then two tabs. **Inventory** (the default): health, food and level as tiles,
+  then what they carry laid out as in the game (armour and offhand, the 27 slots, the hotbar
+  with the held slot marked), counts that flash green as they change, wear bars, a shimmer on
+  enchanted items, and beside it the tooltip of the item pointed at or pressed (what's in hand
+  to start with), in the game's own words and colours. Live while they're on, as they left it
+  otherwise. **Statistics**: every statistic they have, by category
 - **Live** (`/live/events`): the relay's stream, proxied by nginx. `snapshot` (the server's
   state, every player and the latest feed rows), then `join`, `leave`, `update` (each second's
   changed numbers), `activity` (a feed row, new or grown), `perf` (how the server is coping, once
@@ -178,7 +183,10 @@ player's counters with what it last sent, and streams the differences over HTTP 
 
 - `GET /events`: Server-Sent Events. `snapshot` (every player: name, whether they're on, when
   they were last seen, all their statistics), then `join` (that player's statistics afresh),
-  `update` (only the numbers that changed) and `leave`, `perf` once a second, and a keep-alive
+  `update` (only the numbers that changed), `inventory` (that player's changed slots, an emptied
+  one as null, with health, food and level: see `Inventories.java` for the shape; the whole
+  inventory comes with `join` and the snapshot, read from the saved player files for those who
+  are off) and `leave`, `perf` once a second, and a keep-alive
   comment every 15 seconds. `perf` comes from the mod's own clock thread (`Perf.java`), not the
   server thread, so a server stuck in a long tick still reports, its tick rate falling. At most 50 listeners; one that falls far behind is dropped.
 - `GET /stats`: a snapshot as JSON, for `curl`.

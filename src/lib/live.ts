@@ -10,6 +10,37 @@ export type Player = {
   seen: number
   /** As the game keeps them: type ("minecraft:mined"), then entry ("minecraft:stone"), then count. */
   stats: Record<string, Counts>
+  /** What they carry: live while they're on, as they left it otherwise. Missing for nobody seen since the mod could tell. */
+  inventory?: Inventory
+}
+
+/** A run of tooltip text in one style: the game's own colours. */
+export type TooltipRun = { text: string; colour?: string; italic?: boolean }
+
+export type Item = {
+  id: string
+  count: number
+  /** Uses lost and the most it has, for things that wear out. */
+  damage?: number
+  maxDamage?: number
+  /** Enchanted, or otherwise shimmering. */
+  glint?: boolean
+  /** As the game shows it, a line at a time, the name first. */
+  tooltip: TooltipRun[][]
+}
+
+/**
+ * Slots "0" to "35" (the hotbar is 0 to 8), "head", "chest", "legs", "feet" and "offhand"; empty
+ * ones are left out. progress is how far through the level, 0 to 1.
+ */
+export type Inventory = {
+  selected: number
+  health: number
+  maxHealth: number
+  food: number
+  level: number
+  progress: number
+  slots: Record<string, Item>
 }
 
 /**
@@ -88,6 +119,16 @@ function setPerf(next: PerfSample[]) {
   perfListeners.forEach((notify) => notify())
 }
 
+/** An inventory with changes folded in: a slot set to null was emptied. */
+function mergeInventory(inventory: Inventory | undefined, changes: Omit<Inventory, 'slots'> & { slots: Record<string, Item | null> }) {
+  const slots = { ...inventory?.slots }
+  for (const [slot, item] of Object.entries(changes.slots)) {
+    if (item === null) delete slots[slot]
+    else slots[slot] = item
+  }
+  return { ...inventory, ...changes, slots }
+}
+
 function merge(stats: Player['stats'], changes: Player['stats']) {
   const next = { ...stats }
   for (const [type, counts] of Object.entries(changes)) next[type] = { ...next[type], ...counts }
@@ -96,7 +137,7 @@ function merge(stats: Player['stats'], changes: Player['stats']) {
 
 /**
  * The relay's stream (relay/), through nginx: a snapshot of every player, then joins, leaves and
- * each second's changed numbers as the live-stats mod (mod/) in the Minecraft server sees them,
+ * each second's changed numbers and inventory slots as the live-stats mod (mod/) in the Minecraft server sees them,
  * the feed rows those make, and "offline" when the server goes away.
  */
 function connect() {
@@ -135,6 +176,11 @@ function connect() {
       const changes = data.players[player.uuid]
       return changes ? { ...player, stats: merge(player.stats, changes) } : player
     }),
+  }))
+  on<{ uuid: string; inventory: Parameters<typeof mergeInventory>[1] }>('inventory', ({ uuid, inventory }, live) => ({
+    players: live.players.map((player) =>
+      player.uuid === uuid ? { ...player, inventory: mergeInventory(player.inventory, inventory) } : player,
+    ),
   }))
   // A new row, or one that has just grown, goes on top.
   on<Activity>('activity', (row, live) => ({
