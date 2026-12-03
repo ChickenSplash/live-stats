@@ -3,15 +3,17 @@
 // keeps the latest state of every player, saves it to a file now and then, and streams it to
 // browsers as Server-Sent Events. While the server (or the PC it runs on) is off, browsers get
 // the saved state with everyone offline. It also records what changed when (history.mjs), for
-// the activity feed and the graphs.
+// the activity feed and the graphs, and passes on how the server is coping (perf), keeping a
+// minute-by-minute record of that too.
 //
 //   LIVE_STATS_URL  the mod, e.g. http://192.168.1.37:8101
 //   STATE_FILE      where to keep the state between restarts; the history goes beside it
 //   PORT            to listen on
 //
-//   GET /events     the stream: snapshot, then join, leave, update, activity, offline
+//   GET /events     the stream: snapshot, then join, leave, update, activity, perf, offline
 //   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
 //   GET /activity   ?before=&limit=&player= → older feed rows
+//   GET /perf       ?from=&to=&step= → how the server coped, in buckets of step minutes
 //   GET /healthz
 
 import { readFile, rename, writeFile } from 'node:fs/promises'
@@ -36,6 +38,10 @@ const FLUSH_MS = 10_000
 /** Back after longer than this, what was gained meanwhile is marked as a catch-up. */
 const GAP_MS = 120_000
 const DAY_MS = 86_400_000
+/** How many of the latest perf samples (one a second) every browser gets up front. */
+const PERF_RECENT = 120
+/** Perf buckets the page may ask for, in minutes. */
+const PERF_STEPS = new Set([1, 5, 15, 60, 360, 1440])
 
 /** uuid → { uuid, name, online, seen, stats } */
 let players = new Map()
@@ -44,11 +50,13 @@ let online = false
 /** When the mod was last heard from, in milliseconds since 1970. */
 let updated = 0
 let dirty = false
+/** The latest perf samples, oldest first: only while the server is up. */
+let perf = []
 const listeners = new Set()
 const history = openHistory(join(dirname(STATE_FILE), 'history.db'))
 
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
-const snapshot = () => event('snapshot', { online, updated, players: [...players.values()], activity: history.recent() })
+const snapshot = () => event('snapshot', { online, updated, players: [...players.values()], activity: history.recent(), perf })
 
 function broadcast(text) {
   for (const response of listeners) {
@@ -84,6 +92,14 @@ function apply(name, data) {
   const at = Date.now()
   const gap = at - updated
   updated = at
+  if (name === 'perf') {
+    // Timed by the relay's clock, like everything else it records.
+    const sample = { ...data, at }
+    history.perf(sample)
+    perf = [...perf, sample].slice(-PERF_RECENT)
+    broadcast(event('perf', sample))
+    return
+  }
   dirty = true
   if (name === 'snapshot') {
     // The mod knows every player, so its snapshot replaces whatever was here. With nothing
@@ -127,6 +143,7 @@ function wentOffline(reason) {
   if (!online) return
   console.log(`Lost the Minecraft server (${reason}), serving the saved state`)
   online = false
+  perf = []
   for (const player of players.values()) {
     if (player.online) Object.assign(player, { online: false, seen: updated })
   }
@@ -228,6 +245,15 @@ createServer((request, response) => {
     const sound = before > 0 && limit > 0 && (player === null || uuid.test(player))
     if (!sound) return json(response, 400, { error: 'optionally before (a row id), limit and player (a uuid)' })
     return json(response, 200, { rows: history.activity({ before, limit, uuid: player ?? undefined }) })
+  }
+
+  if (url.pathname === '/perf') {
+    const to = Number(query.get('to') ?? Date.now())
+    const from = Number(query.get('from') ?? to - DAY_MS)
+    const step = Number(query.get('step') ?? 15)
+    const sound = from >= 0 && to >= from && PERF_STEPS.has(step) && (to - from) / 60_000 / step <= 2000
+    if (!sound) return json(response, 400, { error: `from and to (milliseconds), step (minutes: ${[...PERF_STEPS].join(', ')}), at most 2000 buckets` })
+    return json(response, 200, history.perfRange({ from, to, step }))
   }
 
   if (url.pathname !== '/events') return response.writeHead(404).end()

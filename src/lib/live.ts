@@ -19,6 +19,32 @@ export type Player = {
  */
 export type Activity = { id: number; uuid: string; name: string; type: string; stat: string; amount: number; at: number }
 
+/**
+ * How the server is coping, sampled by the mod once a second. cpu is the Minecraft process's
+ * share of the whole machine (0 to 1, across `cores`); memory figures are bytes. paused means
+ * the game isn't ticking on purpose (waiting for players, or frozen), so the tick figures mean
+ * nothing just then.
+ */
+export type PerfSample = {
+  at: number
+  tps: number
+  target: number
+  mspt: number
+  msptMax: number
+  paused: boolean
+  cpu: number
+  cores: number
+  heapUsed: number
+  heapCommitted: number
+  heapMax: number
+  rss: number
+  memTotal: number
+  gcMs: number
+  players: number
+  chunks: number
+  entities: number
+}
+
 /** Everything the site knows, all of it from the one stream. */
 export type Live = {
   /** Whether the Minecraft server is up. */
@@ -40,6 +66,14 @@ const RETRY_MS = 10_000
 const KEPT = 200
 
 let feed: Feed = { failed: false }
+/**
+ * The latest perf samples, oldest first; empty while the server is down. Kept apart from the
+ * feed so a sample a second doesn't redraw every page, only the ones that show it.
+ */
+let perf: PerfSample[] = []
+const perfListeners = new Set<() => void>()
+/** How many seconds of samples to hold: the relay sends the last two minutes up front. */
+const PERF_KEPT = 120
 let source: EventSource | undefined
 let retry: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
@@ -47,6 +81,11 @@ const listeners = new Set<() => void>()
 function set(next: Feed) {
   feed = next
   listeners.forEach((notify) => notify())
+}
+
+function setPerf(next: PerfSample[]) {
+  perf = next
+  perfListeners.forEach((notify) => notify())
 }
 
 function merge(stats: Player['stats'], changes: Player['stats']) {
@@ -78,7 +117,10 @@ function connect() {
   const change = (players: Player[], uuid: string, to: Partial<Player>) =>
     players.map((player) => (player.uuid === uuid ? { ...player, ...to } : player))
 
-  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'>>('snapshot', (data) => data)
+  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'> & { perf?: PerfSample[] }>('snapshot', ({ perf, ...data }) => {
+    setPerf(perf ?? [])
+    return data
+  })
   on<Player>('join', (player, live) => ({
     online: true,
     players: [...live.players.filter((p) => p.uuid !== player.uuid), player],
@@ -98,11 +140,15 @@ function connect() {
   on<Activity>('activity', (row, live) => ({
     activity: [row, ...live.activity.filter((a) => a.id !== row.id)].slice(0, KEPT),
   }))
-  on<{ updated: number }>('offline', ({ updated }, live) => ({
-    online: false,
-    updated,
-    players: live.players.map((player) => (player.online ? { ...player, online: false, seen: updated } : player)),
-  }))
+  stream.addEventListener('perf', (event) => setPerf([...perf, JSON.parse(event.data) as PerfSample].slice(-PERF_KEPT)))
+  on<{ updated: number }>('offline', ({ updated }, live) => {
+    setPerf([])
+    return {
+      online: false,
+      updated,
+      players: live.players.map((player) => (player.online ? { ...player, online: false, seen: updated } : player)),
+    }
+  })
 
   // EventSource only reconnects by itself in some cases, so do it by hand in all of them, soon
   // if the stream had been working. What's on the page stays while it's away.
@@ -129,6 +175,20 @@ export const playersNow = () => feed.live?.players ?? []
 
 export function useFeed(): Feed {
   return useSyncExternalStore(subscribe, () => feed)
+}
+
+/**
+ * The last couple of minutes of perf samples, oldest first, growing by one a second. Empty while
+ * the server is down. Needs the stream open, which App's useStats keeps it.
+ */
+export function usePerf(): PerfSample[] {
+  return useSyncExternalStore(
+    (notify) => {
+      perfListeners.add(notify)
+      return () => perfListeners.delete(notify)
+    },
+    () => perf,
+  )
 }
 
 /** Undefined until the first snapshot arrives. */

@@ -6,6 +6,7 @@ import { useStats } from './lib/data'
 import { Leaderboards } from './pages/Leaderboards'
 import { MapPage } from './pages/MapPage'
 import { NotFound } from './pages/NotFound'
+import { PerformancePage } from './pages/PerformancePage'
 import { Overview } from './pages/Overview'
 import { PlayerPage } from './pages/PlayerPage'
 import { Players } from './pages/Players'
@@ -31,9 +32,10 @@ export default function App() {
 
   return (
     <Layout>
-      {/* The map doesn't need the stats, so it shows even if they fail to load. */}
+      {/* The map and performance don't need the stats, so they show even if those fail to load. */}
       <Routes>
         <Route path="/map" element={<MapPage />} />
+        <Route path="/performance" element={<PerformancePage />} />
         <Route path="*" element={content} />
       </Routes>
     </Layout>

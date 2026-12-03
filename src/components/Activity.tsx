@@ -1,3 +1,4 @@
+import { useEffect, useRef, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { categories } from '../lib/categories'
 import type { Stats } from '../lib/data'
@@ -32,23 +33,48 @@ export function LiveActivity({ stats }: { stats: Stats }) {
   )
 }
 
+/**
+ * The feed's rows. One that turns up while the list is on screen flashes green and fades back,
+ * as a number does when it changes (Num); a row that grows keeps its place in the list and only
+ * its number flashes. Feed ids only go up, so a row is new if its id is past the highest seen:
+ * rows already there when the list appeared, older ones paged in, or another player's picked
+ * from the menu, all stay still.
+ */
 export function ActivityList({ rows, stats, empty }: { rows: Activity[]; stats: Stats; empty: string }) {
+  const highest = useRef<number | null>(null)
+  // After the rows' own effects, which compare against what was highest before this render.
+  useEffect(() => {
+    if (rows.length > 0) highest.current = Math.max(highest.current ?? 0, ...rows.map((row) => row.id))
+  }, [rows])
+
   if (rows.length === 0) return <p className="panel px-4 py-8 text-center text-sm text-faint">{empty}</p>
   return (
     <ol className="panel flex flex-col gap-1.5 p-3 sm:p-4">
       {rows.map((entry) => (
         <li key={entry.id}>
-          <Row entry={entry} stats={stats} />
+          <Row entry={entry} stats={stats} highest={highest} />
         </li>
       ))}
     </ol>
   )
 }
 
-function Row({ entry, stats }: { entry: Activity; stats: Stats }) {
+function Row({ entry, stats, highest }: { entry: Activity; stats: Stats; highest: RefObject<number | null> }) {
   const { what, thing, amount } = describe(entry, stats)
+  const element = useRef<HTMLAnchorElement>(null)
+
+  // Only when it first appears: arriving is the news.
+  useEffect(() => {
+    const seen = highest.current
+    if (seen === null || entry.id <= seen) return
+    const row = element.current
+    row?.classList.add('arrive')
+    row?.addEventListener('animationend', () => row.classList.remove('arrive'), { once: true })
+  }, [entry.id, highest])
+
   return (
     <Link
+      ref={element}
       to={`/players/${entry.name}`}
       className="flex items-center gap-2.5 border-2 border-transparent bg-raised px-2.5 py-1.5 transition-colors hover:border-edge-hi"
     >

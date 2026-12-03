@@ -1,7 +1,7 @@
 # A throwaway server for trying the mod: flat world, offline mode, nothing forwarded.
 #   ../build.sh && docker compose up -d --wait
 #   curl -N localhost:8111/events
-# Carpet is here for fake players: docker exec live-stats-test rcon-cli player Bot spawn
+# Carpet is here for fake players: docker exec live-stats-test rcon-cli -- player Bot spawn
 name: live-stats-test
 services:
   mc:

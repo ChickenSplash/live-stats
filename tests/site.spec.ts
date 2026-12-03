@@ -24,17 +24,39 @@ const row = (id: number, who: { uuid: string; name: string }, type: string, stat
   id, uuid: who.uuid, name: who.name, type, stat, amount, at: Date.now() - (100 - id) * 60_000,
 })
 
+/** One of the mod's once-a-second samples of how the server is coping. */
+const sample = (changes: object = {}) => ({
+  at: Date.now(), tps: 19.6, target: 20, mspt: 12.5, msptMax: 48, paused: false, cpu: 0.25, cores: 20,
+  heapUsed: 6 * 2 ** 30, heapCommitted: 8 * 2 ** 30, heapMax: 16 * 2 ** 30, rss: 10 * 2 ** 30, memTotal: 20 * 2 ** 30,
+  gcMs: 3, players: 2, chunks: 1800, entities: 950, ...changes,
+})
+
 /** What the relay sends: one snapshot, then optionally more events, then (here) the stream ends. */
-function stream(players: object[], { online = true, activity = [] as Row[], update, then }: { online?: boolean; activity?: Row[]; update?: object; then?: Row } = {}) {
+function stream(
+  players: object[],
+  { online = true, activity = [] as Row[], update, then, perf = [] as object[] }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[] } = {},
+) {
   const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
   const body =
-    event('snapshot', { online, updated: Date.now(), players, activity }) +
+    event('snapshot', { online, updated: Date.now(), players, activity, perf }) +
     (update ? event('update', { players: update }) : '') +
     (then ? event('activity', then) : '')
   return { contentType: 'text/event-stream', body }
 }
 
 const serve = (page: Page, response: object) => page.route('/live/events', (route) => route.fulfill(response))
+
+/** Follows a link in the main menu: the header's tabs, or on a phone the sidebar they move into. */
+async function go(page: Page, name: string) {
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  if (await menu.isVisible()) {
+    await menu.click()
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden()
+  } else {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+  }
+}
 
 function watchErrors(page: Page) {
   const errors: string[] = []
@@ -60,7 +82,7 @@ test('overview lists players and records', async ({ page }) => {
 test('the players page lists everyone and searches by name', async ({ page }) => {
   await serve(page, stream([steve, alex]))
   await page.goto('/')
-  await page.getByRole('link', { name: 'Players', exact: true }).click()
+  await go(page, 'Players')
   await expect(page).toHaveURL('/players')
   await expect(page.getByRole('link', { name: /Steve.*Online now/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Alex.*Seen 3 days ago/ })).toBeVisible()
@@ -119,15 +141,17 @@ test('the live badge shows whether the server is up', async ({ page }) => {
   // Down: the relay still has everyone's statistics, with nobody on.
   await serve(page, stream([{ ...steve, online: false }, alex], { online: false }))
   await page.goto('/')
-  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+  // The header's badge: the sidebar has another, hidden until opened.
+  const header = page.getByRole('banner')
+  await expect(header.getByText('Offline', { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/Server offline · stats as of/)).toBeVisible()
   await expect(page.getByText('Nobody is on right now.')).toBeVisible()
 
   await page.unroute('/live/events')
   await serve(page, stream([steve, alex]))
   await page.reload()
-  await expect(page.getByText('Online', { exact: true })).toBeVisible()
-  await expect(page.getByText('1 playing')).toBeVisible()
+  await expect(header.getByText('Online', { exact: true }).first()).toBeVisible()
+  await expect(header.getByText('1 playing').first()).toBeVisible()
 })
 
 test('numbers follow the stream', async ({ page }) => {
@@ -257,4 +281,97 @@ test('the graph grows as the stream brings more, without asking again', async ({
   await expect(history.getByRole('button', { name: /Steve\s*40/ })).toBeVisible()
   await expect(history.getByRole('button', { name: /Steve\s*47/ })).toBeVisible()
   expect(asked).toBe(1)
+})
+
+test('a row that turns up in the feed flashes green; those already there stay still', async ({ page }) => {
+  // The second connection brings a newer row, as if it had just happened.
+  let opened = 0
+  const first = row(2, steve, 'minecraft:mined', 'minecraft:stone', 3)
+  await page.route('/live/events', (route) =>
+    route.fulfill(stream([steve], { activity: [first], then: opened++ ? row(3, steve, 'minecraft:crafted', 'minecraft:torch', 4) : undefined })),
+  )
+  await page.goto('/')
+  const feed = page.locator('section', { hasText: 'Live Activity' }).last()
+  await expect(feed.getByRole('listitem')).toHaveCount(1)
+  const rows = feed.getByRole('listitem').getByRole('link')
+  await expect(rows.first()).not.toHaveClass(/arrive/)
+  await expect(feed.getByRole('listitem')).toHaveCount(2)
+  await expect(rows.first()).toContainText('Torch')
+  await expect(rows.first()).toHaveClass(/arrive/)
+  await expect(rows.last()).not.toHaveClass(/arrive/)
+})
+
+test('the category tabs never scroll sideways', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
+  await page.goto('/leaderboards')
+  const tabs = page.getByRole('navigation', { name: 'Categories' })
+  await expect(tabs.getByRole('link')).toHaveCount(9)
+  expect(await tabs.evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('the performance page shows live figures and how the server coped', async ({ page }) => {
+  const errors = watchErrors(page)
+  const minute = Math.floor(Date.now() / 60_000)
+  const asked: string[] = []
+  await page.route('**/api/perf?*', (route) => {
+    asked.push(new URL(route.request().url()).search)
+    const bucket = (m: number, tps: number | null, tpsMin: number | null) => ({
+      minute: m, samples: 60, ticking: tps === null ? 0 : 60, tps, tpsMin, mspt: tps === null ? null : 10, msptMax: tps === null ? null : 40,
+      cpu: 0.2, cpuMax: 0.3, heap: 5 * 2 ** 30, heapMax: 6 * 2 ** 30, rss: 9 * 2 ** 30, rssMax: 9 * 2 ** 30, gcMs: 2, players: 2, chunks: 1700, entities: 900,
+    })
+    return route.fulfill({ json: { step: 1, since: (minute - 100) * 60_000, rows: [bucket(minute - 3, 18, 12.5), bucket(minute - 2, 20, 19), bucket(minute - 1, null, null)] } })
+  })
+  await serve(page, stream([steve, alex], { perf: [sample({ at: Date.now() - 1000, tps: 20 }), sample()] }))
+  await page.goto('/')
+  await go(page, 'Performance')
+  await expect(page).toHaveURL('/performance')
+
+  const live = page.getByRole('list', { name: 'Live figures' })
+  await expect(live.getByRole('button', { name: /Tick rate\s*19\.6/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(live.getByRole('button', { name: /CPU\s*25%/ })).toBeVisible()
+  await expect(live.getByRole('button', { name: /Memory\s*6\.0 GiB/ })).toBeVisible()
+
+  // The last hour by the minute: averaged over the samples that were ticking, the paused minute left out.
+  await expect.poll(() => asked.at(-1)).toContain('step=1')
+  const history = page.locator('section', { hasText: 'Over time' })
+  const summary = history.getByText(/average/)
+  await expect(summary).toHaveText(/^19\.0\s*average tick rate · lowest 12\.5$/)
+  await expect(history.getByText(/paused while nobody was on/)).toBeVisible()
+
+  // A tile picks what the chart shows.
+  await live.getByRole('button', { name: /CPU/ }).click()
+  await expect(page).toHaveURL(/metric=cpu/)
+  await expect(summary).toHaveText(/^20%\s*average cpu · highest 30%$/)
+
+  // The last two minutes come from the stream, without asking the relay.
+  const before = asked.length
+  await page.getByRole('button', { name: /^Period/ }).click()
+  await page.getByRole('option', { name: 'Last 2 minutes' }).click()
+  await expect(page).toHaveURL(/period=live/)
+  await expect(history.getByRole('img', { name: /Bar chart/ })).toBeVisible()
+  expect(asked.length).toBe(before)
+  expect(errors).toEqual([])
+})
+
+test('the performance page says so while the server is offline', async ({ page }) => {
+  await page.route('**/api/perf?*', (route) => route.fulfill({ json: { step: 1, since: null, rows: [] } }))
+  await serve(page, stream([{ ...steve, online: false }], { online: false }))
+  await page.goto('/performance')
+  await expect(page.getByText('The server is offline')).toBeVisible()
+  await expect(page.getByText('Nothing recorded in this period.')).toBeVisible()
+})
+
+test('on a phone the menu is a sidebar', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('phone'), 'phones only')
+  await serve(page, stream([steve, alex]))
+  await page.goto('/')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden()
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  const menu = page.getByRole('dialog', { name: 'Menu' })
+  await expect(menu.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await go(page, 'Leaderboards')
+  await expect(page).toHaveURL('/leaderboards')
 })

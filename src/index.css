@@ -121,3 +121,37 @@
   background-color: var(--color-grass);
   background-image: repeating-linear-gradient(90deg, transparent 0 10px, var(--color-ground) 10px 12px);
 }
+
+/*
+ * A feed row that has just turned up: its border and every bit of its text start grass green and
+ * fade back to their own colours, as a changed number does (Num).
+ */
+@utility arrive {
+  animation: arrive 1.5s ease-out;
+
+  & * {
+    animation: arrive-text 1.5s ease-out;
+  }
+}
+@keyframes arrive {
+  from {
+    border-color: var(--color-grass);
+    color: var(--color-grass);
+  }
+}
+@keyframes arrive-text {
+  from {
+    color: var(--color-grass);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive,
+  .arrive * {
+    animation: none;
+  }
+}
+
+/* While the sidebar is open the page behind it stays put. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}

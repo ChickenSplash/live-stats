@@ -1,40 +1,26 @@
-import { useState, type ReactNode } from 'react'
-import { NavLink } from 'react-router'
+import type { ReactNode } from 'react'
 import { useStats } from '../lib/data'
 import { formatAgo } from '../lib/format'
+import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
-
-export const ADDRESS = 'eeg.chickensplash.dpdns.org'
-
-const NAV = [
-  { to: '/', label: 'Overview', end: true },
-  { to: '/players', label: 'Players', end: false },
-  { to: '/leaderboards', label: 'Leaderboards', end: false },
-  { to: '/activity', label: 'Activity', end: false },
-  { to: '/map', label: 'Map', end: false },
-]
+import { Brand, MainNav, MobileNav } from './Nav'
 
 export function Layout({ children }: { children: ReactNode }) {
   const { data } = useStats()
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <NavLink to="/" className="flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="pixelated size-9 border-2 border-edge" />
-          <span className="leading-none">
-            <span className="pixel block text-2xl font-bold">EEG</span>
-            <span className="text-xs tracking-wide text-dim uppercase">Season 8 · Survival</span>
+      <header className="flex items-center justify-between gap-4">
+        <Brand />
+        <div className="flex items-center gap-3">
+          <span className="max-[400px]:hidden">
+            <LiveBadge />
           </span>
-        </NavLink>
-        <div className="flex flex-wrap items-center gap-3">
-          <LiveBadge />
-          <nav className="flex flex-wrap gap-1.5" aria-label="Main">
-            {NAV.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className="tab">
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
+          <span className="max-lg:hidden">
+            <MainNav />
+          </span>
+          <span className="lg:hidden">
+            <MobileNav />
+          </span>
         </div>
       </header>
 
@@ -48,28 +34,8 @@ export function Layout({ children }: { children: ReactNode }) {
               ? 'Live from the server'
               : `Server offline · stats as of ${formatAgo(data.updated)}`}
         </span>
-        <CopyAddress />
+        <CopyAddress className="max-w-full" />
       </footer>
     </div>
-  )
-}
-
-export function CopyAddress({ className = '' }: { className?: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    await navigator.clipboard.writeText(ADDRESS)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      className={`group flex items-center gap-2 border-2 border-edge bg-ground px-3 py-1.5 text-sm transition-colors hover:border-edge-hi ${className}`}
-      title="Copy the server address"
-    >
-      <span className="font-mono text-ink">{ADDRESS}</span>
-      <span className="pixel text-xs text-grass">{copied ? 'Copied' : 'Copy'}</span>
-    </button>
   )
 }

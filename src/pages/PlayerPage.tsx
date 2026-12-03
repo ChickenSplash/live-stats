@@ -6,6 +6,7 @@ import { OnlineDot } from '../components/LiveBadge'
 import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
 import { Notice } from '../components/Section'
+import { Tile } from '../components/Tile'
 import { categories } from '../lib/categories'
 import { findCategory, ranking, value, type Player, type Stats } from '../lib/data'
 import { byUnitThenValue, formatAgo, formatStat } from '../lib/format'
@@ -52,23 +53,23 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
         </div>
       </section>
 
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {headlines.map((h) => {
           const n = h.score(player)
           const p = n > 0 ? place(h.score) : 0
           return (
-            <Link key={h.label} to={h.to} className="panel flex flex-col gap-1 p-3 transition-colors hover:border-edge-hi">
-              <dt className="flex items-center justify-between gap-2 text-xs text-dim">
-                {h.label}
-                {p > 0 && <Rank place={p} className="h-6 min-w-6 text-xs" />}
-              </dt>
-              <dd className="num text-2xl">
-                <Num key={player.uuid}>{h.format(n)}</Num>
-              </dd>
-            </Link>
+            <li key={h.label} className="grid">
+              <Tile
+                label={h.label}
+                to={h.to}
+                value={h.format(n)}
+                slot={player.uuid}
+                aside={p > 0 && <Rank place={p} className="h-6 min-w-6 text-xs" />}
+              />
+            </li>
           )
         })}
-      </dl>
+      </ul>
 
       <section className="flex flex-col gap-3">
         <CategoryTabs current={category} to={(c) => `?tab=${c.slug}`} />

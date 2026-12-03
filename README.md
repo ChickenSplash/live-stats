@@ -43,6 +43,12 @@ live for those online            and saved to a file                  /live/even
   (`catch_ups`). The page asks for these as plain requests: `/api/history` (hourly gains per
   player, for a statistic or a whole type, between two times) and `/api/activity` (older feed
   rows, optionally one player's).
+- **Performance** is the mod's too: a `perf` sample every second (tick rate over the last five
+  seconds, the game's average and slowest tick time, whether it's paused, the process's CPU,
+  heap and resident memory, garbage collection, players, loaded chunks and entities). The relay
+  passes each on, keeps the last two minutes for the snapshot, and adds it to that minute's row
+  in `perf_minute` (sums and extremes, so any bucket size averages exactly), kept 90 days.
+  `/api/perf?from=&to=&step=` answers in buckets of 1, 5, 15, 60, 360 or 1440 minutes.
 
 What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
 
@@ -77,10 +83,21 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   every statistic they have
 - **Live** (`/live/events`): the relay's stream, proxied by nginx. `snapshot` (the server's
   state, every player and the latest feed rows), then `join`, `leave`, `update` (each second's
-  changed numbers), `activity` (a feed row, new or grown) and `offline`. Everyone online
+  changed numbers), `activity` (a feed row, new or grown), `perf` (how the server is coping, once
+  a second; the snapshot carries the last two minutes of them) and `offline`. Everyone online
   counts, spectators included. If the stream can't be opened the page says so and retries
   every 10 s; if it drops, what's on the page stays while it retries.
-  Numbers flash green when they change (`Num`).
+  Numbers flash green when they change (`Num`), and so does a feed row that has just turned up.
+
+On screens narrower than Tailwind's `lg` the menu moves into a sidebar (`src/components/Nav.tsx`,
+a modal `<dialog>`), and the leaderboard categories are an even grid rather than a row.
+- **Performance** (`/performance?metric=<tps|mspt|cpu|memory|entities|chunks>&period=<live|1h|6h|24h|7d|30d|90d>`):
+  how the server is coping. Tiles with the live figures (tick rate, tick time, CPU, memory,
+  entities, loaded chunks), each choosing what the chart below shows; meters turn gold and red as
+  things get strained. The chart is the last two minutes a second at a time from the stream, or
+  a longer period from `/api/perf` (averages per bucket, with the period's worst moment beside
+  them). While the game is paused with nobody on, tick figures are left out rather than shown as
+  lag.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
 
@@ -132,8 +149,9 @@ player's counters with what it last sent, and streams the differences over HTTP 
 
 - `GET /events`: Server-Sent Events. `snapshot` (every player: name, whether they're on, when
   they were last seen, all their statistics), then `join` (that player's statistics afresh),
-  `update` (only the numbers that changed) and `leave`, and a keep-alive comment every 15
-  seconds. At most 50 listeners; one that falls far behind is dropped.
+  `update` (only the numbers that changed) and `leave`, `perf` once a second, and a keep-alive
+  comment every 15 seconds. `perf` comes from the mod's own clock thread (`Perf.java`), not the
+  server thread, so a server stuck in a long tick still reports, its tick rate falling. At most 50 listeners; one that falls far behind is dropped.
 - `GET /stats`: a snapshot as JSON, for `curl`.
 
 It only reads, and only what the site publishes anyway, but the port should still be reachable
@@ -148,7 +166,7 @@ first:
 ```
 mod/build.sh
 cd mod/test && docker compose up -d --wait        # flat world, offline mode, Carpet for fake players
-docker exec live-stats-test rcon-cli player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
+docker exec live-stats-test rcon-cli -- player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
 curl -N localhost:8111/events
 LIVE_STATS_URL=http://host.docker.internal:8111 docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
 ```

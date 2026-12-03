@@ -18,8 +18,8 @@ import java.util.function.Supplier;
 
 /**
  * The HTTP side. GET /events is a Server-Sent Events stream: a "snapshot" of every player, then
- * "join", "leave" and "update" events as they happen. GET /stats is a snapshot as plain JSON,
- * for looking at with curl.
+ * "join", "leave" and "update" events as they happen, and a "perf" event every second. GET
+ * /stats is a snapshot as plain JSON, for looking at with curl.
  *
  * The server thread only ever drops strings into queues here. Each listener has its own thread
  * writing its queue out, so a slow or dead connection can't hold the game up.

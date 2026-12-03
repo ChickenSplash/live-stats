@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
 import { LiveActivity } from '../components/Activity'
 import { Head } from '../components/Head'
-import { CopyAddress } from '../components/Layout'
+import { CopyAddress } from '../components/CopyAddress'
 import { Num } from '../components/Num'
 import { PlayerGrid } from '../components/PlayerCard'
 import { Rank } from '../components/Rank'
 import { Section } from '../components/Section'
+import { Tile } from '../components/Tile'
 import { ranking, type Stats } from '../lib/data'
 import { headlines, records, type Highlight } from '../lib/highlights'
 
@@ -25,16 +26,13 @@ export function Overview({ stats }: { stats: Stats }) {
           </div>
           <CopyAddress className="self-start" />
         </div>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {headlines.map((h) => (
-            <Link key={h.label} to={h.to} className="flex flex-col gap-1 border-2 border-edge bg-raised p-3 transition-colors hover:border-edge-hi">
-              <dt className="text-xs text-dim">{h.label}</dt>
-              <dd className="num text-2xl">
-                <Num>{h.format(players.reduce((sum, p) => sum + h.score(p), 0))}</Num>
-              </dd>
-            </Link>
+            <li key={h.label} className="grid">
+              <Tile inset label={h.label} to={h.to} value={h.format(players.reduce((sum, p) => sum + h.score(p), 0))} />
+            </li>
           ))}
-        </dl>
+        </ul>
       </section>
 
       <Section title="Online now" aside={<Link to="/players" className="text-sm text-grass hover:underline">All players</Link>}>

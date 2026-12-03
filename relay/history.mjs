@@ -1,6 +1,7 @@
 // What happened when, in SQLite: how much each player gained in each statistic in each hour
-// (for graphs), and the rows of the activity feed. The relay calls gain() and note() as
-// changes arrive; they collect in memory and are written out by flush() every few seconds.
+// (for graphs), the rows of the activity feed, and how the server coped minute by minute. The
+// relay calls gain(), note() and perf() as things arrive; they collect in memory and are
+// written out by flush() every few seconds.
 
 import { DatabaseSync } from 'node:sqlite'
 
@@ -10,6 +11,13 @@ const MERGE_MS = 20_000
 /** How many feed rows every browser gets up front. */
 const RECENT = 50
 const KEEP_ACTIVITY_MS = 90 * 24 * HOUR
+const MINUTE = 60_000
+const KEEP_PERF_MS = 90 * 24 * HOUR
+/** The columns of perf_minute after minute, in order: totals and extremes of that minute's samples. */
+const PERF_COLUMNS = [
+  'samples', 'ticking', 'tps_sum', 'tps_min', 'mspt_sum', 'mspt_max', 'cpu_sum', 'cpu_max',
+  'heap_sum', 'heap_max', 'rss_sum', 'rss_max', 'gc_sum', 'players_max', 'chunks_sum', 'entities_sum',
+]
 
 // The clocks that run every tick for everyone online. They'd be a permanent row each in the
 // feed, so they're the one thing it leaves out; their gains are still recorded for the graphs.
@@ -42,6 +50,16 @@ export function openHistory(file) {
       amount INTEGER NOT NULL, at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS activity_player ON activity (player_id, id);
+    -- How the server coped, a row per minute (minutes since 1970, UTC) from the mod's samples, one a
+    -- second. ticking counts the samples taken while the game was running rather than paused
+    -- (waiting for players, or frozen), and only those go into the tick figures.
+    CREATE TABLE IF NOT EXISTS perf_minute (
+      minute INTEGER PRIMARY KEY, samples INTEGER NOT NULL, ticking INTEGER NOT NULL,
+      tps_sum REAL NOT NULL, tps_min REAL, mspt_sum REAL NOT NULL, mspt_max REAL,
+      cpu_sum REAL NOT NULL, cpu_max REAL NOT NULL, heap_sum REAL NOT NULL, heap_max INTEGER NOT NULL,
+      rss_sum REAL NOT NULL, rss_max INTEGER NOT NULL, gc_sum INTEGER NOT NULL,
+      players_max INTEGER NOT NULL, chunks_sum REAL NOT NULL, entities_sum REAL NOT NULL
+    ) WITHOUT ROWID;
     -- estimated_before: when the relay's own record begins, if backfill.mjs has filled in before it.
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
   `)
@@ -57,6 +75,10 @@ export function openHistory(file) {
     'INSERT INTO activity (id, player_id, type, stat, amount, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET amount = excluded.amount, at = excluded.at',
   )
   const addCatchUp = db.prepare('INSERT OR IGNORE INTO catch_ups (hour) VALUES (?)')
+  // Each minute is kept whole in memory until it's over, so writing it again replaces it.
+  const putPerf = db.prepare(
+    `INSERT OR REPLACE INTO perf_minute (minute, ${PERF_COLUMNS.join(', ')}) VALUES (?${', ?'.repeat(PERF_COLUMNS.length)})`,
+  )
   const feedRow = 'SELECT a.id, p.uuid, p.name, a.type, a.stat, a.amount, a.at FROM activity a JOIN players p ON p.id = a.player_id'
 
   /** `${hour}\n${uuid}\n${type}\n${key}` → amount, waiting to be written. */
@@ -65,6 +87,8 @@ export function openHistory(file) {
   const catchUps = new Set()
   /** Feed rows changed since the last flush, by id. */
   const changed = new Map()
+  /** minute → that minute's totals so far, by PERF_COLUMNS name. */
+  const perfMinutes = new Map()
   /** Most recently changed first. */
   let recent = db.prepare(`${feedRow} ORDER BY a.id DESC LIMIT ?`).all(RECENT).sort((a, b) => b.at - a.at || b.id - a.id)
   let nextId = (db.prepare('SELECT MAX(id) AS id FROM activity').get().id ?? 0) + 1
@@ -81,7 +105,7 @@ export function openHistory(file) {
   }
 
   function flush() {
-    if (gains.size + changed.size + catchUps.size + names.size === 0) return
+    if (gains.size + changed.size + catchUps.size + names.size + perfMinutes.size === 0) return
     db.exec('BEGIN')
     try {
       for (const [entry, amount] of gains) {
@@ -91,6 +115,7 @@ export function openHistory(file) {
       for (const row of changed.values()) putActivity.run(row.id, playerId(row.uuid), row.type, row.stat, row.amount, row.at)
       for (const hour of catchUps) addCatchUp.run(hour)
       for (const uuid of [...names.keys()]) playerId(uuid)
+      for (const [minute, totals] of perfMinutes) putPerf.run(minute, ...PERF_COLUMNS.map((column) => totals[column]))
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
@@ -99,6 +124,9 @@ export function openHistory(file) {
     gains.clear()
     changed.clear()
     catchUps.clear()
+    // The current minute stays, to keep adding to.
+    const current = Math.floor(Date.now() / MINUTE)
+    for (const minute of perfMinutes.keys()) if (minute < current) perfMinutes.delete(minute)
   }
 
   return {
@@ -163,8 +191,63 @@ export function openHistory(file) {
       }
     },
 
+    /** One of the mod's once-a-second samples of how the server is coping. */
+    perf(sample) {
+      const minute = Math.floor(sample.at / MINUTE)
+      let t = perfMinutes.get(minute)
+      if (!t) {
+        t = db.prepare('SELECT * FROM perf_minute WHERE minute = ?').get(minute) ?? Object.fromEntries(PERF_COLUMNS.map((c) => [c, 0]))
+        perfMinutes.set(minute, t)
+      }
+      const ticking = !sample.paused
+      t.samples++
+      t.cpu_sum += sample.cpu
+      t.cpu_max = Math.max(t.cpu_max, sample.cpu)
+      t.heap_sum += sample.heapUsed
+      t.heap_max = Math.max(t.heap_max, sample.heapUsed)
+      t.rss_sum += sample.rss
+      t.rss_max = Math.max(t.rss_max, sample.rss)
+      t.gc_sum += sample.gcMs
+      t.players_max = Math.max(t.players_max, sample.players)
+      t.chunks_sum += sample.chunks
+      t.entities_sum += sample.entities
+      if (ticking) {
+        t.ticking++
+        t.tps_sum += sample.tps
+        t.tps_min = t.ticking === 1 ? sample.tps : Math.min(t.tps_min, sample.tps)
+        t.mspt_sum += sample.mspt
+        t.mspt_max = Math.max(t.mspt_max ?? 0, sample.msptMax)
+      }
+    },
+
+    /**
+     * How the server coped between two times, in buckets of `step` minutes: averages, with the
+     * worst moment of each bucket beside them. Tick figures are null for a bucket that was
+     * paused throughout; buckets with no samples at all (the server off) are left out.
+     */
+    perfRange({ from, to, step }) {
+      flush()
+      const rows = db
+        .prepare(
+          `SELECT (minute / :step) * :step AS minute, SUM(samples) AS samples, SUM(ticking) AS ticking,
+             SUM(tps_sum) / NULLIF(SUM(ticking), 0) AS tps, MIN(tps_min) AS tpsMin,
+             SUM(mspt_sum) / NULLIF(SUM(ticking), 0) AS mspt, MAX(mspt_max) AS msptMax,
+             SUM(cpu_sum) / SUM(samples) AS cpu, MAX(cpu_max) AS cpuMax,
+             SUM(heap_sum) / SUM(samples) AS heap, MAX(heap_max) AS heapMax,
+             SUM(rss_sum) / SUM(samples) AS rss, MAX(rss_max) AS rssMax,
+             SUM(gc_sum) * 1.0 / SUM(samples) AS gcMs, MAX(players_max) AS players,
+             SUM(chunks_sum) / SUM(samples) AS chunks, SUM(entities_sum) / SUM(samples) AS entities
+           FROM perf_minute WHERE minute BETWEEN :from AND :to
+           GROUP BY minute / :step ORDER BY minute`,
+        )
+        .all({ step, from: Math.floor(from / MINUTE), to: Math.floor(to / MINUTE) })
+      const since = db.prepare('SELECT MIN(minute) AS minute FROM perf_minute').get().minute
+      return { step, rows, since: since === null ? null : since * MINUTE }
+    },
+
     prune(now = Date.now()) {
       db.prepare('DELETE FROM activity WHERE at < ?').run(now - KEEP_ACTIVITY_MS)
+      db.prepare('DELETE FROM perf_minute WHERE minute < ?').run(Math.floor((now - KEEP_PERF_MS) / MINUTE))
     },
 
     close() {

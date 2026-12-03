@@ -41,7 +41,8 @@ import org.slf4j.LoggerFactory;
  * The one source of everybody's statistics. At start it reads every player's saved statistics
  * from the world; from then on, once a second on the server thread, it compares each online
  * player's counters with what it last sent and hands the differences to the {@link Hub}, which
- * streams them to whoever is listening. Everyone online counts, spectators included.
+ * streams them to whoever is listening. Everyone online counts, spectators included. Alongside,
+ * once a second, how the server is coping ({@link Perf}).
  */
 public final class LiveStats implements DedicatedServerModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("live-stats");
@@ -66,6 +67,8 @@ public final class LiveStats implements DedicatedServerModInitializer {
     private final AtomicBoolean queued = new AtomicBoolean();
     private ScheduledExecutorService clock;
     private Hub hub;
+    private Perf perf;
+    private boolean perfFailed;
 
     @Override
     public void onInitializeServer() {
@@ -97,11 +100,13 @@ public final class LiveStats implements DedicatedServerModInitializer {
         }
         // A clock of its own rather than the game's ticks, which stop while the server is empty.
         clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("live-stats-clock").factory());
+        perf = new Perf(server);
         clock.scheduleAtFixedRate(() -> {
             if (queued.compareAndSet(false, true)) server.execute(() -> {
                 queued.set(false);
                 guarded(() -> publish(server));
             });
+            reportPerf();
         }, 1, 1, TimeUnit.SECONDS);
         LOG.info("Streaming live stats for {} players on port {}", players.size(), port);
     }
@@ -110,6 +115,21 @@ public final class LiveStats implements DedicatedServerModInitializer {
         if (clock != null) clock.shutdownNow();
         if (hub != null) hub.stop();
         hub = null;
+    }
+
+    /**
+     * From the clock, not the server thread, so a server stuck mid-tick still reports. A failure
+     * here only stops the perf events: an exception escaping would stop the whole clock.
+     */
+    private void reportPerf() {
+        Hub listening = hub;
+        if (listening == null || perfFailed) return;
+        try {
+            listening.publish(List.of(perf.event()));
+        } catch (RuntimeException e) {
+            perfFailed = true;
+            LOG.error("Performance figures failed, leaving them out", e);
+        }
     }
 
     /** Never take the server down over a stats stream. */
@@ -200,6 +220,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             events.add(Hub.event("leave", left.toString()));
         });
         if (!events.isEmpty()) hub.publish(events);
+        perf.countWorld();
     }
 
     /** Notes a player being on: a "join" if that's news, otherwise whatever moved since last time. */

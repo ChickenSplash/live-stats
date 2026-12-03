@@ -8,12 +8,17 @@ export function LiveBadge() {
   const names = playing.map((p) => p.name).join(', ')
   return (
     <span
-      className="flex items-center gap-2 border-2 border-edge bg-panel px-3 py-1.5 text-sm"
+      className="flex items-center gap-2 border-2 border-edge bg-panel px-3 py-1.5 text-sm whitespace-nowrap"
       title={data.online ? names || 'Nobody playing right now' : 'The server is offline'}
     >
       <span className={`size-2.5 ${data.online ? 'live-dot bg-grass' : 'bg-redstone'}`} aria-hidden />
       <span className="pixel">{data.online ? 'Online' : 'Offline'}</span>
-      {data.online && <span className="num text-dim">{playing.length} playing</span>}
+      {data.online && (
+        <span className="num text-dim">
+          {playing.length}
+          <span className="max-sm:sr-only"> playing</span>
+        </span>
+      )}
     </span>
   )
 }

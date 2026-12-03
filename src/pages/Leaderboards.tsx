@@ -24,11 +24,20 @@ export function Leaderboards({ stats }: { stats: Stats }) {
   )
 }
 
+/**
+ * The categories as an even grid of tabs rather than a row: one line on a wide screen, tidy rows
+ * of three on a phone, never a sideways scroll.
+ */
 export function CategoryTabs({ current, to }: { current: Category; to: (category: Category) => string }) {
   return (
-    <nav className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Categories">
+    <nav className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 xl:grid-cols-9" aria-label="Categories">
       {categories.map((c) => (
-        <Link key={c.slug} to={to(c)} className="tab shrink-0" aria-current={c.slug === current.slug ? 'page' : undefined}>
+        <Link
+          key={c.slug}
+          to={to(c)}
+          className="tab truncate px-1.5 text-center max-sm:text-[13px]"
+          aria-current={c.slug === current.slug ? 'page' : undefined}
+        >
           {c.name}
         </Link>
       ))}
