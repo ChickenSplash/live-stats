@@ -53,14 +53,17 @@ live for those online            and saved to a file                  /live/even
 What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
 
 - `assets.json`: the game's name for every statistic, item, block and mob from the client
-  jar's `en_us.json`, and which of them have an icon. Rebuilt only when the jar changes.
-- `icons/item/…`, `icons/entity/…`: item and block textures and spawn eggs from the client jar.
-  Blocks drawn as models borrow a lookalike texture (`oak_slab` → `oak_planks`, waxed copper →
-  copper, potted plants → the plant, carpets → wool); animated ones and growth stages use their
-  first frame (`fire_0`), and renamed items their new name (`scute` → `turtle_scute`). Beds,
-  chests, banners, shields, heads, decorated pots and copper golem statues are drawn in code and
-  have none: that would take rendering the game's inventory icons. The assets are rebuilt when
-  the jar or this script changes.
+  jar's `en_us.json`, which of them have an icon, and which of those the game rendered.
+- `icons/item/…`, `icons/entity/…`: each item, block and mob's icon (mobs by their spawn egg).
+  First choice is the game's own inventory rendering, from the icon export (see
+  [Rendered icons](#rendered-icons)): 64 pixel PNGs of everything, beds, chests and heads
+  included. Otherwise a texture from the client jar. Either way, things with no item of their
+  own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed copper →
+  copper, potted plants → the plant, carpets → wool); animated ones and growth stages use
+  their first frame (`fire_0`), and renamed items their new name (`scute` → `turtle_scute`).
+  The page scales textures up with hard edges and rendered icons down smoothly (`Icon.tsx`
+  tells them apart by size). The assets are rebuilt when the jar, the export or this script
+  changes.
 - `skins/<uuid>.png`: skins from Mojang's session server, refreshed once a day
 
 Mojang's assets stay out of the repo (`dev/data` is ignored).
@@ -68,8 +71,26 @@ Mojang's assets stay out of the repo (`dev/data` is ignored).
 ```
 npm run collect -- --server ~/Games/EEG-Season-8/data \
   --jar ~/.local/share/PrismLauncher/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar \
+  --rendered ~/.local/share/PrismLauncher/instances/26.3\ Fabric/minecraft/icon-export \
   --out dev/data
 ```
+
+### Rendered icons
+
+`icons/` is a small client-side Fabric mod, `icon-export`, separate from live-stats because
+only the client can draw items. It adds an **Export icons** button to the pause menu (items
+can only be drawn with a world loaded; any world or server will do). That draws every item a
+page of 48 at a time on black and then white, photographs both, works out each pixel's colour
+and transparency from the pair, and saves `icon-export/<namespace>/<item>.png` in the game
+folder, with `index.json` saying which version made it and when. `collect.mjs` ignores exports
+from before 1.0.2, which drew hundreds a page and overflowed the game's item atlas, swapping
+icons. Export again after a Minecraft update.
+
+```
+icons/build.sh        # javac in Docker against Prism's client jar → icons/build/jar/icon-export-<version>.jar
+```
+
+The jar goes in the client instance's `mods/` (it needs Fabric API there), not the server's.
 
 ## Pages
 
