@@ -145,7 +145,7 @@ export const METRICS: Metric[] = [
     now: (s) => s.entities,
     fill: () => 0,
     tone: () => 'good',
-    detail: (s) => `${s.players === 1 ? '1 player' : `${s.players} players`} on`,
+    detail: (s) => (s.players === 0 ? 'Nobody on' : `${s.players === 1 ? '1 player' : `${s.players} players`} on`),
     average: (r) => r.entities,
     worst: (r) => r.entities,
     worstIs: 'highest',
@@ -167,12 +167,15 @@ export const METRICS: Metric[] = [
   },
 ]
 
-/** Round steps from 0 to at least max: 1, 2 or 5 times a power of ten. */
+/**
+ * Round steps from 0 to max: 1, 2, 2.5 or 5 times a power of ten. A hair over a round number
+ * (20.001 ticks a second) doesn't earn a whole extra step.
+ */
 export function niceTicks(max: number) {
-  const rough = Math.max(max, 1e-9) / 4
+  const rough = (Math.max(max, 1e-9) / 4) * (1 - 1e-3)
   const magnitude = 10 ** Math.floor(Math.log10(rough))
   const step = [1, 2, 2.5, 5, 10].find((n) => n * magnitude >= rough)! * magnitude
-  const count = Math.max(1, Math.ceil(max / step - 1e-9))
+  const count = Math.max(1, Math.ceil(max / step - 1e-3))
   // Rounded so 0.1 + 0.2 doesn't print as 0.30000000000000004.
   return Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12)))
 }
