@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router'
-import { iconUrl, useAssets } from '../lib/data'
+import { ItemGlyph } from './ItemGlyph'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
 
-/** Each page and the item it's shown with, from the game's own icons. */
+/** Each page and the item it's shown with, from the game's own icons (stand-ins after the first). */
 const NAV = [
-  { to: '/', label: 'Overview', end: true, icon: 'spyglass' },
-  { to: '/players', label: 'Players', end: false, icon: 'player_head' },
-  { to: '/leaderboards', label: 'Leaderboards', end: false, icon: 'diamond' },
-  { to: '/activity', label: 'Activity', end: false, icon: 'writable_book' },
-  { to: '/performance', label: 'Performance', end: false, icon: 'clock' },
-  { to: '/map', label: 'Map', end: false, icon: 'filled_map' },
+  { to: '/', label: 'Overview', end: true, icon: ['spyglass'] },
+  { to: '/players', label: 'Players', end: false, icon: ['player_head', 'name_tag'] },
+  { to: '/leaderboards', label: 'Leaderboards', end: false, icon: ['diamond'] },
+  { to: '/activity', label: 'Activity', end: false, icon: ['writable_book'] },
+  { to: '/performance', label: 'Performance', end: false, icon: ['clock'] },
+  { to: '/map', label: 'Map', end: false, icon: ['filled_map'] },
 ]
 
 /** Wide enough for the sidebar to stay put beside the page: Tailwind's lg. */
@@ -36,8 +36,6 @@ export function Brand({ onClick }: { onClick?: () => void }) {
  * when it's the pop-out, which choosing a page or the ✕ shuts.
  */
 function SidebarBody({ close }: { close?: () => void }) {
-  const { data: assets } = useAssets()
-  const has = (item: string) => assets?.icons.item.includes(`minecraft:${item}`)
   return (
     <div className="flex h-full flex-col gap-5 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -56,10 +54,7 @@ function SidebarBody({ close }: { close?: () => void }) {
       <nav aria-label="Main" className="flex flex-col gap-1.5 border-t-2 border-edge pt-4">
         {NAV.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="tab flex items-center gap-2.5 py-2">
-            {/* An empty space until the icons arrive, so the labels don't shift. */}
-            <span className="size-5 shrink-0" aria-hidden>
-              {has(item.icon) && <img src={iconUrl('item', `minecraft:${item.icon}`, assets)} alt="" className="size-full" />}
-            </span>
+            <ItemGlyph items={item.icon} />
             {item.label}
           </NavLink>
         ))}

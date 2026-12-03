@@ -3,13 +3,14 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { InventoryView } from '../components/InventoryView'
+import { ItemGlyph } from '../components/ItemGlyph'
 import { OnlineDot } from '../components/LiveBadge'
 import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
 import { Notice } from '../components/Section'
 import { Tile } from '../components/Tile'
 import { categories } from '../lib/categories'
-import { findCategory, iconUrl, ranking, useAssets, value, type Player, type Stats } from '../lib/data'
+import { findCategory, ranking, value, type Player, type Stats } from '../lib/data'
 import { byUnitThenValue, formatAgo, formatStat } from '../lib/format'
 import { headlines, playTime } from '../lib/highlights'
 import { CategoryTabs } from './Leaderboards'
@@ -25,7 +26,6 @@ export function PlayerPage({ stats }: { stats: Stats }) {
 function Profile({ stats, player }: { stats: Stats; player: Player }) {
   const [params] = useSearchParams()
   const [filter, setFilter] = useState('')
-  const { data: assets } = useAssets()
   const category = findCategory(params.get('tab') ?? undefined) ?? categories[0]
   // Older links name only a statistics tab.
   const view = params.get('view') ?? (params.has('tab') ? 'stats' : 'inventory')
@@ -83,7 +83,7 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
             className="tab flex items-center justify-center gap-2 py-2"
             aria-current={v.id === view ? 'page' : undefined}
           >
-            <img src={iconUrl('item', `minecraft:${v.icon}`, assets)} alt="" className="size-5" />
+            <ItemGlyph items={v.icon} />
             {v.name}
           </Link>
         ))}
@@ -134,6 +134,6 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
 }
 
 const VIEWS = [
-  { id: 'inventory', name: 'Inventory', icon: 'chest' },
-  { id: 'stats', name: 'Statistics', icon: 'book' },
+  { id: 'inventory', name: 'Inventory', icon: ['chest', 'barrel'] },
+  { id: 'stats', name: 'Statistics', icon: ['book'] },
 ]

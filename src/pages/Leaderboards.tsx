@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { ItemGlyph } from '../components/ItemGlyph'
 import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { Num } from '../components/Num'
@@ -35,10 +36,12 @@ export function CategoryTabs({ current, to }: { current: Category; to: (category
         <Link
           key={c.slug}
           to={to(c)}
-          className="tab truncate px-1.5 text-center max-sm:text-[13px]"
+          // On a phone the icon goes above the name, which then has the tab's whole width.
+          className="tab flex min-w-0 items-center justify-center gap-1.5 px-1.5 max-sm:flex-col max-sm:gap-1 max-sm:py-1.5 max-sm:text-[13px]"
           aria-current={c.slug === current.slug ? 'page' : undefined}
         >
-          {c.name}
+          <ItemGlyph items={c.icon} className="size-4" />
+          <span className="max-w-full truncate">{c.name}</span>
         </Link>
       ))}
     </nav>
