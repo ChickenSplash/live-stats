@@ -43,7 +43,8 @@ import org.slf4j.LoggerFactory;
  * player's counters with what it last sent and hands the differences to the {@link Hub}, which
  * streams them to whoever is listening. Everyone online counts, spectators included. What each
  * carries goes the same way ({@link Inventories}), read from their saved data for those who are
- * off. Alongside, once a second, how the server is coping ({@link Perf}).
+ * off. Alongside, once a second, how the server is coping ({@link Perf}), and as it happens,
+ * what's said in chat, which the site can add to ({@link Chat}).
  */
 public final class LiveStats implements DedicatedServerModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("live-stats");
@@ -73,11 +74,13 @@ public final class LiveStats implements DedicatedServerModInitializer {
     private Hub hub;
     private Perf perf;
     private boolean perfFailed;
+    private final Chat chat = new Chat(this::publishNow, this::nameOf);
 
     @Override
     public void onInitializeServer() {
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
+        chat.register();
         // The last moment a player's counters can be read: after this they're only on disk.
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ServerPlayer player = handler.getPlayer();
@@ -91,13 +94,18 @@ public final class LiveStats implements DedicatedServerModInitializer {
 
     private void start(MinecraftServer server) {
         loadSaved(server);
+        chat.start(server);
         int port = port();
         try {
             hub = Hub.start(
                 port,
                 // On the server thread, so no update can fall between the snapshot and joining.
                 () -> ask(server, () -> hub == null ? null : hub.listen(Hub.event("snapshot", snapshot()))),
-                () -> ask(server, this::snapshot));
+                () -> ask(server, this::snapshot),
+                Chat.secret(server),
+                Map.of(
+                    "/link", body -> ask(server, () -> chat.redeem(body)),
+                    "/say", body -> ask(server, () -> chat.say(body))));
         } catch (IOException e) {
             LOG.error("Could not listen on port {}, live stats are off", port, e);
             return;
@@ -134,6 +142,17 @@ public final class LiveStats implements DedicatedServerModInitializer {
             perfFailed = true;
             LOG.error("Performance figures failed, leaving them out", e);
         }
+    }
+
+    /** A chat event, out now rather than with the next second's changes. On the server thread. */
+    private void publishNow(String event) {
+        guarded(() -> hub.publish(List.of(event)));
+    }
+
+    /** The name someone last played under, if they ever have. On the server thread. */
+    private String nameOf(UUID uuid) {
+        Tracked player = players.get(uuid);
+        return player == null ? null : player.name;
     }
 
     /** Never take the server down over a stats stream. */

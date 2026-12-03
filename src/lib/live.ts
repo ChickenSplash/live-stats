@@ -76,6 +76,15 @@ export type PerfSample = {
   entities: number
 }
 
+/**
+ * A line of the chat, as the relay keeps it. chat is said in game and web on this site, both
+ * plain text; game is the server's own (deaths, joins, advancements, /say), styled as the game
+ * styles it.
+ */
+export type ChatLine = { id: number; at: number } & (
+  { kind: 'chat' | 'web'; uuid: string; name: string; text: string } | { kind: 'game'; runs: TooltipRun[] }
+)
+
 /** Everything the site knows, all of it from the one stream. */
 export type Live = {
   /** Whether the Minecraft server is up. */
@@ -86,6 +95,8 @@ export type Live = {
   players: Player[]
   /** The latest of the feed, newest first. */
   activity: Activity[]
+  /** The chat since the page opened, and a little before: oldest first. */
+  chat: ChatLine[]
 }
 
 /** live is undefined until the first snapshot; failed means the stream couldn't be opened at all. */
@@ -95,6 +106,8 @@ type Feed = { live?: Live; failed: boolean }
 const RETRY_MS = 10_000
 /** How much of the feed to hold on to; older rows are a query away. */
 const KEPT = 200
+/** Chat lines to hold: plenty for a page left open, and it never drops any a reader paged back past. */
+const CHAT_KEPT = 2000
 
 let feed: Feed = { failed: false }
 /**
@@ -138,7 +151,7 @@ function merge(stats: Player['stats'], changes: Player['stats']) {
 /**
  * The relay's stream (relay/), through nginx: a snapshot of every player, then joins, leaves and
  * each second's changed numbers and inventory slots as the live-stats mod (mod/) in the Minecraft server sees them,
- * the feed rows those make, and "offline" when the server goes away.
+ * the feed rows those make, the chat, and "offline" when the server goes away.
  */
 function connect() {
   let streamed = false
@@ -149,7 +162,7 @@ function connect() {
     stream.addEventListener(name, (event) => {
       const data = JSON.parse(event.data) as T
       // Only a snapshot can start things off.
-      const live = feed.live ?? (name === 'snapshot' ? { online: false, updated: 0, players: [], activity: [] } : undefined)
+      const live = feed.live ?? (name === 'snapshot' ? { online: false, updated: 0, players: [], activity: [], chat: [] } : undefined)
       if (!live) return
       streamed = true
       set({ failed: false, live: { ...live, ...apply(data, live) } })
@@ -158,10 +171,15 @@ function connect() {
   const change = (players: Player[], uuid: string, to: Partial<Player>) =>
     players.map((player) => (player.uuid === uuid ? { ...player, ...to } : player))
 
-  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'> & { perf?: PerfSample[] }>('snapshot', ({ perf, ...data }) => {
-    setPerf(perf ?? [])
-    return data
-  })
+  // A snapshot after a reconnect keeps the chat already here: the lines in between would be missing otherwise.
+  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'> & { perf?: PerfSample[]; chat?: ChatLine[] }>(
+    'snapshot',
+    ({ perf, chat = [], ...data }, live) => {
+      setPerf(perf ?? [])
+      const newest = live.chat.at(-1)?.id ?? 0
+      return { ...data, chat: [...live.chat, ...chat.filter((line) => line.id > newest)].slice(-CHAT_KEPT) }
+    },
+  )
   on<Player>('join', (player, live) => ({
     online: true,
     players: [...live.players.filter((p) => p.uuid !== player.uuid), player],
@@ -186,6 +204,7 @@ function connect() {
   on<Activity>('activity', (row, live) => ({
     activity: [row, ...live.activity.filter((a) => a.id !== row.id)].slice(0, KEPT),
   }))
+  on<ChatLine>('chat', (line, live) => ({ chat: [...live.chat, line].slice(-CHAT_KEPT) }))
   stream.addEventListener('perf', (event) => setPerf([...perf, JSON.parse(event.data) as PerfSample].slice(-PERF_KEPT)))
   on<{ updated: number }>('offline', ({ updated }, live) => {
     setPerf([])

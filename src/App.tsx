@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { ActivityPage } from './pages/ActivityPage'
+import { ChatPage } from './pages/ChatPage'
 import { Notice } from './components/Section'
 import { useStats } from './lib/data'
 import { Leaderboards } from './pages/Leaderboards'
@@ -32,10 +33,11 @@ export default function App() {
 
   return (
     <Layout>
-      {/* The map and performance don't need the stats, so they show even if those fail to load. */}
+      {/* The map, performance and chat don't need the stats, so they show even if those fail to load. */}
       <Routes>
         <Route path="/map" element={<MapPage />} />
         <Route path="/performance" element={<PerformancePage />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="*" element={content} />
       </Routes>
     </Layout>

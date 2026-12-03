@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Stats } from '../lib/data'
 import type { Inventory, Item } from '../lib/live'
 import { Num } from './Num'
+import { Runs } from './Runs'
 import { Notice } from './Section'
 import { Tile } from './Tile'
 
@@ -236,18 +237,4 @@ function Details({ item, stats, held }: { item?: Item; stats: Stats; held: boole
       )}
     </section>
   )
-}
-
-/**
- * Tooltip text in the game's colours. Its white is the page's ink and its greys the page's, so
- * plain lines sit with the rest of the site; the coloured ones (enchantments, effects) keep theirs.
- */
-function Runs({ runs }: { runs: { text: string; colour?: string; italic?: boolean }[] }) {
-  const colour = (c?: string) =>
-    c === undefined || c === '#ffffff' ? undefined : c === '#aaaaaa' ? 'var(--color-dim)' : c === '#555555' ? 'var(--color-faint)' : c
-  return runs.map((run, i) => (
-    <span key={i} style={{ color: colour(run.colour) }} className={run.italic ? 'italic' : undefined}>
-      {run.text}
-    </span>
-  ))
 }

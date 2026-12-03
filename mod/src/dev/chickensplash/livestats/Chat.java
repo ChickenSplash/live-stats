@@ -1,0 +1,237 @@
+package dev.chickensplash.livestats;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.PlayerList;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The chat, both ways. What everyone can see in game goes out as "chat" events: players' own
+ * messages ({"kind": "chat", "uuid", "name", "text"}), and the server's lines (deaths, joins,
+ * advancements, /say and /me) as {"kind": "game", "runs": [...]}, styled as {@link Texts} does.
+ * Private messages never pass through here.
+ *
+ * Players can write from the site too. /web gives a player a one-time link that signs them in
+ * there; the relay trades its code for who they are (POST /link) and later posts what they write
+ * (POST /say), which shows in game as "[web] &lt;Name&gt; text" and goes out as a "web" event.
+ * Both are checked against the server's own lists every time, so a ban, or being taken off the
+ * whitelist, stops them at once. /web signout sends a "signout" event, which ends their sessions.
+ *
+ * Everything here runs on the server thread.
+ */
+final class Chat {
+    /** The game's own limit for a chat message. */
+    static final int MAX_LENGTH = 256;
+    private static final long CODE_MILLIS = 5 * 60_000;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private record Pending(UUID uuid, String name, long expires) {}
+
+    private final Consumer<String> publish;
+    private final Function<UUID, String> nameOf;
+    private final Map<String, Pending> codes = new HashMap<>();
+    private final String site;
+    private MinecraftServer server;
+    /** Set while a message from the site is going out, which the game would otherwise echo back as one of its own. */
+    private boolean relaying;
+
+    /** publish takes a whole event; nameOf gives the latest name the mod knows for someone, or null. */
+    Chat(Consumer<String> publish, Function<UUID, String> nameOf) {
+        this.publish = publish;
+        this.nameOf = nameOf;
+        String site = System.getenv("LIVE_STATS_SITE");
+        this.site = (site == null || site.isBlank() ? "https://eeg.chickensplash.dpdns.org" : site.trim()).replaceFirst("/+$", "");
+    }
+
+    /** At start-up, before the server exists: the events and the command. */
+    void register() {
+        ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
+            // /me comes through here as well as below: only plain chat is the player's own words.
+            if (!params.chatType().is(ChatType.CHAT)) return;
+            JsonObject json = new JsonObject();
+            json.addProperty("kind", "chat");
+            json.addProperty("uuid", sender.getUUID().toString());
+            json.addProperty("name", sender.getGameProfile().name());
+            json.addProperty("text", message.signedContent());
+            send(json);
+        });
+        // /say and /me, as the game words them.
+        ServerMessageEvents.COMMAND_MESSAGE.register((message, source, params) -> game(params.decorate(message.decoratedContent())));
+        // Overlays are the line above the hotbar, not chat.
+        ServerMessageEvents.GAME_MESSAGE.register((server, message, overlay) -> {
+            if (!overlay && !relaying) game(message);
+        });
+        CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(
+            Commands.literal("web")
+                .executes(command -> link(command.getSource()))
+                .then(Commands.literal("signout").executes(command -> signOut(command.getSource())))));
+    }
+
+    void start(MinecraftServer server) {
+        this.server = server;
+    }
+
+    private void game(Component message) {
+        var runs = Texts.runs(message);
+        if (runs.isEmpty()) return;
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", "game");
+        json.add("runs", runs);
+        send(json);
+    }
+
+    private void send(JsonObject json) {
+        publish.accept(Hub.event("chat", json.toString()));
+    }
+
+    /** /web: a link that signs the player in on the site, good once and for a few minutes. */
+    private int link(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        long now = System.currentTimeMillis();
+        codes.values().removeIf(pending -> pending.expires < now || pending.uuid.equals(player.getUUID()));
+        byte[] bytes = new byte[18];
+        RANDOM.nextBytes(bytes);
+        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        codes.put(code, new Pending(player.getUUID(), player.getGameProfile().name(), now + CODE_MILLIS));
+        // After the #, so it never reaches a server log or another site.
+        String url = site + "/chat#link=" + code;
+        Component button = Component.literal("Open the chat").withStyle(style -> style
+            .withColor(ChatFormatting.GREEN)
+            .withUnderlined(true)
+            .withClickEvent(new ClickEvent.OpenUrl(URI.create(url)))
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Signs you in to chat on the stats site"))));
+        source.sendSystemMessage(Component.literal("Chat from the stats site: ")
+            .append(button)
+            .append(Component.literal(" (only for you; works once, in the next 5 minutes)").withStyle(ChatFormatting.GRAY)));
+        // A test server's fake players can't click, so there it goes in the log too.
+        if (site.startsWith("http://localhost")) LoggerFactory.getLogger("live-stats").info("/web for {}: {}", player.getGameProfile().name(), url);
+        return 1;
+    }
+
+    /** /web signout: ends every session the player has on the site. */
+    private int signOut(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        codes.values().removeIf(pending -> pending.uuid.equals(player.getUUID()));
+        JsonObject json = new JsonObject();
+        json.addProperty("uuid", player.getUUID().toString());
+        publish.accept(Hub.event("signout", json.toString()));
+        source.sendSystemMessage(Component.literal("Signed you out of the stats site's chat, wherever you were signed in.").withStyle(ChatFormatting.GRAY));
+        return 1;
+    }
+
+    /** POST /link {"code"}: who the code was given to, once. */
+    Hub.Reply redeem(JsonObject body) {
+        String code = string(body, "code");
+        Pending pending = code == null ? null : codes.remove(code);
+        if (pending == null || pending.expires < System.currentTimeMillis()) {
+            return Hub.Reply.error(404, "That link has expired or was already used. Type /web in game for a new one.");
+        }
+        if (!allowed(pending.uuid, pending.name)) return Hub.Reply.error(403, "You're not allowed on the server.");
+        JsonObject json = new JsonObject();
+        json.addProperty("uuid", pending.uuid.toString());
+        json.addProperty("name", pending.name);
+        return new Hub.Reply(200, json.toString());
+    }
+
+    /** POST /say {"uuid", "text"}: a message from the site, to everyone in game. */
+    Hub.Reply say(JsonObject body) {
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(string(body, "uuid"));
+        } catch (RuntimeException e) {
+            return Hub.Reply.error(400, "uuid and text");
+        }
+        String text = clean(string(body, "text"));
+        String name = nameOf.apply(uuid);
+        if (text == null || text.isEmpty()) return Hub.Reply.error(400, "uuid and text");
+        if (name == null || !allowed(uuid, name)) return Hub.Reply.error(403, "You're not allowed on the server.");
+
+        Component line = Component.literal("[web] ").withStyle(style -> style
+                .withColor(ChatFormatting.GRAY)
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Sent from the stats site"))))
+            .append(Component.literal("<" + name + "> " + text).withStyle(ChatFormatting.WHITE));
+        relaying = true;
+        try {
+            server.getPlayerList().broadcastSystemMessage(line, false);
+        } finally {
+            relaying = false;
+        }
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", "web");
+        json.addProperty("uuid", uuid.toString());
+        json.addProperty("name", name);
+        json.addProperty("text", text);
+        send(json);
+        return new Hub.Reply(200, "{}");
+    }
+
+    /** Not banned, and on the whitelist if the server has one on. */
+    private boolean allowed(UUID uuid, String name) {
+        NameAndId who = new NameAndId(uuid, name);
+        PlayerList list = server.getPlayerList();
+        return !list.getBans().isBanned(who) && (!list.isUsingWhitelist() || list.isWhiteListed(who));
+    }
+
+    /** One line of plain text: no control characters or the game's § formatting codes, and not too long. */
+    static String clean(String text) {
+        if (text == null) return null;
+        String plain = text.replaceAll("§.?|\\p{Cntrl}", "").strip();
+        return plain.length() > MAX_LENGTH ? plain.substring(0, MAX_LENGTH) : plain;
+    }
+
+    private static String string(JsonObject body, String key) {
+        JsonElement value = body.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() ? value.getAsString() : null;
+    }
+
+    /**
+     * What the relay must show to post here: LIVE_STATS_SECRET if set, else the contents of
+     * config/live-stats.secret, made on first start and readable only by the server's user.
+     */
+    static String secret(MinecraftServer server) throws IOException {
+        String set = System.getenv("LIVE_STATS_SECRET");
+        if (set != null && !set.isBlank()) return set.strip();
+        Path file = server.getFile("config/live-stats.secret");
+        if (Files.isRegularFile(file)) {
+            String saved = Files.readString(file).strip();
+            if (!saved.isEmpty()) return saved;
+        }
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String secret = HexFormat.of().formatHex(bytes);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, secret + "\n");
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException e) {
+            // Not a POSIX filesystem.
+        }
+        return secret;
+    }
+}

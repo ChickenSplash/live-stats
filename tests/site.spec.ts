@@ -41,11 +41,12 @@ function stream(
     then,
     perf = [] as object[],
     events = [] as [string, object][],
-  }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[]; events?: [string, object][] } = {},
+    chat = [] as object[],
+  }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[]; events?: [string, object][]; chat?: object[] } = {},
 ) {
   const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
   const body =
-    event('snapshot', { online, updated: Date.now(), players, activity, perf }) +
+    event('snapshot', { online, updated: Date.now(), players, activity, perf, chat }) +
     (update ? event('update', { players: update }) : '') +
     (then ? event('activity', then) : '') +
     events.map(([name, data]) => event(name, data)).join('')
@@ -466,4 +467,93 @@ test('the statistics are a tab away on a player page', async ({ page }) => {
   await expect(page).toHaveURL(/view=stats/)
   await expect(page.getByRole('navigation', { name: 'Categories' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Vitals' })).toHaveCount(0)
+})
+
+// The chat: lines from the stream, and the relay's sign-in and sending stood in for.
+const said = (id: number, who: { uuid: string; name: string }, text: string, kind = 'chat') => ({
+  id, at: Date.now() - (50 - id) * 60_000, kind, uuid: who.uuid, name: who.name, text,
+})
+const server = (id: number, runs: object[]) => ({ id, at: Date.now() - (50 - id) * 60_000, kind: 'game', runs })
+const chatLines = [
+  server(1, [{ text: 'Steve joined the game', colour: '#ffff55' }]),
+  said(2, steve, 'anyone up for the nether?'),
+  said(3, alex, 'from my phone', 'web'),
+  server(4, [{ text: 'Steve was slain by Zombie' }]),
+]
+
+/** The relay's chat endpoints: who's signed in, and what was sent. */
+async function chatApi(page: Page, { player = null as null | object, link = undefined as undefined | [number, object] } = {}) {
+  const sent: string[] = []
+  let me = player
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: me, open: true } }))
+  await page.route('/api/chat/link', (route) => {
+    const [status, json] = link ?? [404, { error: 'That link has expired or was already used. Type /web in game for a new one.' }]
+    if (status === 200) me = (json as { player: object }).player
+    return route.fulfill({ status, json })
+  })
+  await page.route('/api/chat/send', (route) => {
+    sent.push(route.request().postDataJSON().text)
+    return route.fulfill({ json: {} })
+  })
+  await page.route('/api/chat/signout', (route) => {
+    me = null
+    return route.fulfill({ json: { player: null } })
+  })
+  return sent
+}
+
+test('the chat shows what was said, live, and how to join in', async ({ page }) => {
+  const errors = watchErrors(page)
+  await chatApi(page)
+  await serve(page, stream([steve, alex], { chat: chatLines, events: [['chat', said(5, steve, 'just now')]] }))
+  await page.goto('/')
+  await go(page, 'Chat')
+  await expect(page).toHaveURL('/chat')
+  const log = page.getByRole('list', { name: 'Chat' })
+  await expect(log.getByText('Steve joined the game')).toBeVisible()
+  await expect(log.getByText('anyone up for the nether?')).toBeVisible()
+  await expect(log.getByText('Steve was slain by Zombie')).toBeVisible()
+  await expect(log.getByText('just now')).toBeVisible()
+  // Said on the site, and marked so.
+  await expect(log.getByRole('listitem').filter({ hasText: 'from my phone' }).getByText('web', { exact: true })).toBeVisible()
+  await expect(log.getByRole('link', { name: 'Steve' }).first()).toHaveAttribute('href', '/players/Steve')
+  // Nobody signed in: read-only, with how to sign in.
+  await expect(page.getByText('type /web in game')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test("signing in with /web's link, then writing in the chat", async ({ page }) => {
+  const sent = await chatApi(page, { link: [200, { player: { uuid: steve.uuid, name: 'Steve' } }] })
+  await serve(page, stream([steve, alex], { chat: chatLines }))
+  await page.goto('/chat#link=abc123')
+  await expect(page.getByRole('status')).toContainText('signed in as Steve')
+  // The code is spent, so it leaves the address.
+  await expect(page).toHaveURL('/chat')
+  const box = page.getByRole('textbox', { name: 'Message' })
+  await box.fill('hello from the site')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  expect(sent).toEqual(['hello from the site'])
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(box).toHaveCount(0)
+  await expect(page.getByText('type /web in game')).toBeVisible()
+})
+
+test('a used or expired link says so', async ({ page }) => {
+  await chatApi(page)
+  await serve(page, stream([steve], { chat: chatLines }))
+  await page.goto('/chat#link=old')
+  await expect(page.getByRole('alert')).toContainText('expired or was already used')
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+})
+
+test('while the server is offline the chat is read-only', async ({ page }) => {
+  await chatApi(page, { player: { uuid: steve.uuid, name: 'Steve' } })
+  await serve(page, stream([{ ...steve, online: false }], { online: false, chat: chatLines }))
+  await page.goto('/chat')
+  await expect(page.getByRole('textbox', { name: 'Message' })).toBeDisabled()
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', /offline/)
+  await expect(page.getByText('anyone up for the nether?')).toBeVisible()
 })

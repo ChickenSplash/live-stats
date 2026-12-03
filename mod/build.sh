@@ -12,7 +12,8 @@ api=$(ls "$data"/mods/fabric-api-*.jar | head -1)
 rm -rf "$here/build"
 mkdir -p "$here/build/api" "$here/build/classes" "$here/build/jar"
 unzip -qq -j "$api" 'META-INF/jars/fabric-api-base-*.jar' 'META-INF/jars/fabric-lifecycle-events-v1-*.jar' \
-  'META-INF/jars/fabric-networking-api-v1-*.jar' -d "$here/build/api"
+  'META-INF/jars/fabric-networking-api-v1-*.jar' 'META-INF/jars/fabric-message-api-v1-*.jar' \
+  'META-INF/jars/fabric-command-api-v2-*.jar' -d "$here/build/api"
 
 docker run --rm \
   -v "$here:/mod" -v "$data/versions:/mc/versions:ro" -v "$data/libraries:/mc/libraries:ro" \

@@ -15,7 +15,6 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -148,34 +147,8 @@ final class Inventories {
         }
         if (stack.hasFoil()) json.addProperty("glint", true);
         JsonArray tooltip = new JsonArray();
-        for (Component line : stack.getTooltipLines(context, player, TooltipFlag.NORMAL)) tooltip.add(line(line));
+        for (Component line : stack.getTooltipLines(context, player, TooltipFlag.NORMAL)) tooltip.add(Texts.runs(line));
         json.add("tooltip", tooltip);
         return json;
-    }
-
-    /** A line of text as runs of one style each: {"text", "colour" if any, "italic" if so}. */
-    private static JsonArray line(Component component) {
-        JsonArray runs = new JsonArray();
-        component.visit((style, text) -> {
-            if (text.isEmpty()) return Optional.empty();
-            String colour = style.getColor() == null ? null : String.format("#%06x", style.getColor().getValue() & 0xFFFFFF);
-            JsonObject last = runs.isEmpty() ? null : runs.get(runs.size() - 1).getAsJsonObject();
-            if (last != null && same(last, colour, style)) {
-                last.addProperty("text", last.get("text").getAsString() + text);
-                return Optional.empty();
-            }
-            JsonObject run = new JsonObject();
-            run.addProperty("text", text);
-            if (colour != null) run.addProperty("colour", colour);
-            if (style.isItalic()) run.addProperty("italic", true);
-            runs.add(run);
-            return Optional.empty();
-        }, Style.EMPTY);
-        return runs;
-    }
-
-    private static boolean same(JsonObject run, String colour, Style style) {
-        String before = run.has("colour") ? run.get("colour").getAsString() : null;
-        return java.util.Objects.equals(before, colour) && run.has("italic") == style.isItalic();
     }
 }

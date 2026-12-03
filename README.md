@@ -49,6 +49,20 @@ live for those online            and saved to a file                  /live/even
   passes each on, keeps the last two minutes for the snapshot, and adds it to that minute's row
   in `perf_minute` (sums and extremes, so any bucket size averages exactly), kept 90 days.
   `/api/perf?from=&to=&step=` answers in buckets of 1, 5, 15, 60, 360 or 1440 minutes.
+- **Chat** is the mod's too, both ways. Everything everyone can see in game goes out as `chat`
+  events: what players say, and the server's own lines (deaths, joins, advancements, `/say`,
+  `/me`) styled as the game styles them; private messages never do. The relay keeps them in
+  `chat.db` beside `history.db` (90 days), sends the latest 100 with the snapshot and older ones
+  from `/api/chat?before=&limit=`. Anyone can read it. A player who types `/web` in game gets a
+  link, only for them, good once for five minutes, to `/chat#link=<code>` (after the `#`, so it
+  never reaches a log). The page trades the code at `/api/chat/link`: the relay asks the mod who
+  it was given to, and sets a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 180 days; only its
+  hash is kept, in `chat.db`). Signed in, `/api/chat/send` posts through the relay to the mod,
+  which says it in game as `[web] <Name> text`. Each time the mod checks the player isn't banned
+  and is on the whitelist (if it's on), and a refusal signs them out everywhere; so does
+  `/web signout` in game, or Sign out on the page for that browser. The relay accepts only JSON
+  from the site's own pages, at most 256 characters with control characters and `§` codes taken
+  out, five in a burst then one every 1.5 s.
 
 What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
 
@@ -103,6 +117,10 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
   (the same player always the same colour; click a name to leave them out), with a table of
   the same figures; then the whole feed, by player if wanted, with older rows on request.
   Buckets are days and weeks in the viewer's own time zone. Leaderboards link here.
+- **Chat** (`/chat`): the in-game chat, live, newest at the bottom, with older lines on request.
+  Players' lines have their head and name (linking to their page), those sent from the site a
+  "web" tag; the server's own are dimmed, in the game's colours. Below it, how to sign in, or
+  for a signed-in player the box to write in (read-only while the server is off).
 - **Players** (`/players`): everyone who has played, most played first, with a search
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
   Statistics screen; item and mob sections also have an "everything" board
@@ -116,7 +134,8 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
 - **Live** (`/live/events`): the relay's stream, proxied by nginx. `snapshot` (the server's
   state, every player and the latest feed rows), then `join`, `leave`, `update` (each second's
   changed numbers), `activity` (a feed row, new or grown), `perf` (how the server is coping, once
-  a second; the snapshot carries the last two minutes of them) and `offline`. Everyone online
+  a second; the snapshot carries the last two minutes of them), `chat` (a line, the snapshot
+  carrying the latest 100) and `offline`. Everyone online
   counts, spectators included. If the stream can't be opened the page says so and retries
   every 10 s; if it drops, what's on the page stays while it retries.
   Numbers flash green when they change (`Num`), and so does a feed row that has just turned up.
@@ -169,7 +188,10 @@ with a published port:
   skins) and `./sync/map` (BlueMap's webroot) are mounted read-only and kept current from the
   PC every five minutes (collect, then rsync with a key that can only write into `./sync`).
 - `mc-stats-relay` on a network of its own with nginx, following the mod on the PC
-  (`LIVE_STATS_URL`). The volume `mc-stats_relay_state` holds its state file and `history.db`.
+  (`LIVE_STATS_URL`). The volume `mc-stats_relay_state` holds its state file, `history.db` and
+  `chat.db`. To write to the chat it needs the mod's secret: `LIVE_STATS_SECRET` in `.env`
+  beside `docker-compose.yml` (not in git), copied from the server's `config/live-stats.secret`;
+  without it the chat on the site is read-only.
   Losing the state file only matters while the Minecraft server is off (the site is empty
   until it next starts); losing `history.db` loses the graphs and the feed for good.
 
@@ -186,13 +208,17 @@ player's counters with what it last sent, and streams the differences over HTTP 
   `update` (only the numbers that changed), `inventory` (that player's changed slots, an emptied
   one as null, with health, food and level: see `Inventories.java` for the shape; the whole
   inventory comes with `join` and the snapshot, read from the saved player files for those who
-  are off) and `leave`, `perf` once a second, and a keep-alive
+  are off) and `leave`, `chat` (see Chat above) and `signout` as they happen, `perf` once a second, and a keep-alive
   comment every 15 seconds. `perf` comes from the mod's own clock thread (`Perf.java`), not the
   server thread, so a server stuck in a long tick still reports, its tick rate falling. At most 50 listeners; one that falls far behind is dropped.
 - `GET /stats`: a snapshot as JSON, for `curl`.
+- `POST /link` and `POST /say`: the chat's sign-in and messages from the site (`Chat.java`).
+  These need `Authorization: Bearer <secret>`: `LIVE_STATS_SECRET` if set, otherwise
+  `config/live-stats.secret`, which the mod makes on first start (readable by the server's user
+  only). `LIVE_STATS_SITE` is where `/web`'s links go (`https://eeg.chickensplash.dpdns.org`).
 
-It only reads, and only what the site publishes anyway, but the port should still be reachable
-from the relay alone, never from the internet.
+Reading only shows what the site publishes anyway, and writing needs the secret, but the port
+should still be reachable from the relay alone, never from the internet.
 
 Build it with `mod/build.sh [server data folder]`: plain `javac` in Docker against that
 server's own jars (Minecraft 26.x is unobfuscated, so there is no Gradle or Loom), giving
@@ -205,7 +231,9 @@ mod/build.sh
 cd mod/test && docker compose up -d --wait        # flat world, offline mode, Carpet for fake players
 docker exec live-stats-test rcon-cli -- player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
 curl -N localhost:8111/events
-LIVE_STATS_URL=http://host.docker.internal:8111 docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
+LIVE_STATS_URL=http://host.docker.internal:8111 LIVE_STATS_SECRET=test-secret \
+  docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
+docker exec live-stats-test rcon-cli -- 'execute as Bot run web'   # a test server logs /web's link, as Bot can't click it
 ```
 
 ## History from before recording began

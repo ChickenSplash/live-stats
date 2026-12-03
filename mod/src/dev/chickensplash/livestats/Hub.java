@@ -1,25 +1,33 @@
 package dev.chickensplash.livestats;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * The HTTP side. GET /events is a Server-Sent Events stream: a "snapshot" of every player, then
- * "join", "leave", "update" and "inventory" events as they happen, and a "perf" event every second. GET
- * /stats is a snapshot as plain JSON, for looking at with curl.
+ * "join", "leave", "update", "inventory", "chat" and "signout" events as they happen, and a "perf" event
+ * every second. GET /stats is a snapshot as plain JSON, for looking at with curl.
+ *
+ * The chat's POST /link and POST /say ({@link Chat}) take JSON and need the secret, as
+ * "Authorization: Bearer &lt;secret&gt;": only the relay has it.
  *
  * The server thread only ever drops strings into queues here. Each listener has its own thread
  * writing its queue out, so a slow or dead connection can't hold the game up.
@@ -31,6 +39,16 @@ final class Hub {
     private static final int KEEP_ALIVE_SECONDS = 15;
     private static final String CLOSE = new String("close");
     private static final byte[] KEEP_ALIVE = ": keep-alive\n\n".getBytes(StandardCharsets.UTF_8);
+    private static final int MAX_BODY = 4096;
+
+    /** What a POST answers: a status and a JSON body. */
+    record Reply(int status, String json) {
+        static Reply error(int status, String message) {
+            JsonObject json = new JsonObject();
+            json.addProperty("error", message);
+            return new Reply(status, json.toString());
+        }
+    }
 
     private final HttpServer server;
     private final Set<BlockingQueue<String>> listeners = new HashSet<>();
@@ -48,11 +66,15 @@ final class Hub {
      * join and snapshot are asked from HTTP threads and answer from the server thread (or with
      * null if it can't): join by calling {@link #listen} there with a snapshot event.
      */
-    static Hub start(int port, Supplier<BlockingQueue<String>> join, Supplier<String> snapshot) throws IOException {
+    static Hub start(
+        int port, Supplier<BlockingQueue<String>> join, Supplier<String> snapshot, String secret, Map<String, Function<JsonObject, Reply>> posts
+    ) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         Hub hub = new Hub(server, join, snapshot);
         server.createContext("/events", hub::events);
         server.createContext("/stats", hub::stats);
+        byte[] expected = ("Bearer " + secret).getBytes(StandardCharsets.UTF_8);
+        posts.forEach((path, action) -> server.createContext(path, exchange -> post(exchange, path, expected, action)));
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         return hub;
@@ -137,6 +159,35 @@ final class Hub {
         String json = snapshot.get();
         if (json == null) respond(exchange, 503, "text/plain", "The server is busy or stopping\n");
         else respond(exchange, 200, "application/json", json);
+    }
+
+    /** A POST from the relay. action answers null if the server is too busy or stopping. */
+    private static void post(HttpExchange exchange, String path, byte[] expected, Function<JsonObject, Reply> action) throws IOException {
+        if (!exchange.getRequestURI().getPath().equals(path)) {
+            respond(exchange, 404, "text/plain", "Not found\n");
+            return;
+        }
+        if (!exchange.getRequestMethod().equals("POST")) {
+            respond(exchange, 405, "text/plain", "POST only\n");
+            return;
+        }
+        String given = exchange.getRequestHeaders().getFirst("Authorization");
+        if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), expected)) {
+            respond(exchange, 401, "text/plain", "No\n");
+            return;
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
+        JsonObject json;
+        try {
+            if (body.length > MAX_BODY) throw new IllegalArgumentException();
+            json = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (RuntimeException e) {
+            respond(exchange, 400, "text/plain", "A JSON object, at most " + MAX_BODY + " bytes\n");
+            return;
+        }
+        Reply reply = action.apply(json);
+        if (reply == null) reply = Reply.error(503, "The server is busy or stopping");
+        respond(exchange, reply.status(), "application/json", reply.json());
     }
 
     private static boolean allowed(HttpExchange exchange, String path) throws IOException {

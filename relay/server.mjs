@@ -4,26 +4,36 @@
 // browsers as Server-Sent Events. While the server (or the PC it runs on) is off, browsers get
 // the saved state with everyone offline. It also records what changed when (history.mjs), for
 // the activity feed and the graphs, and passes on how the server is coping (perf), keeping a
-// minute-by-minute record of that too.
+// minute-by-minute record of that too. And it carries the chat (chat.mjs): it keeps what's
+// said in game, and passes on what players signed in on the site write.
 //
-//   LIVE_STATS_URL  the mod, e.g. http://192.168.1.37:8101
-//   STATE_FILE      where to keep the state between restarts; the history goes beside it
-//   PORT            to listen on
+//   LIVE_STATS_URL     the mod, e.g. http://192.168.1.37:8101
+//   LIVE_STATS_SECRET  the mod's secret (its config/live-stats.secret), for writing to the chat;
+//                      without it the chat is read-only
+//   STATE_FILE         where to keep the state between restarts; the history and chat go beside it
+//   PORT               to listen on
 //
-//   GET /events     the stream: snapshot, then join, leave, update, inventory, activity, perf, offline
+//   GET /events     the stream: snapshot, then join, leave, update, inventory, activity, perf, chat, offline
 //   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
 //   GET /activity   ?before=&limit=&player= → older feed rows
 //   GET /perf       ?from=&to=&step= → how the server coped, in buckets of step minutes
+//   GET /chat       ?before=&limit= → older chat lines
+//   GET /chat/me    → { player } signed in with this browser's cookie, or null; { open } whether it can write now
+//   POST /chat/link    { code } from /web's link → signs this browser in, as the player it was given to
+//   POST /chat/send    { text } → said in game as the signed-in player
+//   POST /chat/signout → forgets this browser's sign-in
 //   GET /healthz
 
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
+import { chatLine, openChat, SESSION_MS } from './chat.mjs'
 import { inFeed, openHistory } from './history.mjs'
 
 const UPSTREAM = process.env.LIVE_STATS_URL ?? 'http://localhost:8101'
 const STATE_FILE = process.env.STATE_FILE ?? 'state.json'
 const PORT = Number(process.env.PORT ?? 8080)
+const SECRET = process.env.LIVE_STATS_SECRET?.trim() ?? ''
 
 const MAX_LISTENERS = 200
 /** A browser this many bytes behind is cut off rather than buffered for. */
@@ -42,6 +52,11 @@ const DAY_MS = 86_400_000
 const PERF_RECENT = 120
 /** Perf buckets the page may ask for, in minutes. */
 const PERF_STEPS = new Set([1, 5, 15, 60, 360, 1440])
+/** The game's own limit for a chat message. */
+const CHAT_LENGTH = 256
+/** Messages a player may send from the site in a burst, and how fast that refills. */
+const CHAT_BURST = 5
+const CHAT_REFILL_MS = 1500
 
 /** uuid → { uuid, name, online, seen, stats, inventory } */
 let players = new Map()
@@ -54,9 +69,11 @@ let dirty = false
 let perf = []
 const listeners = new Set()
 const history = openHistory(join(dirname(STATE_FILE), 'history.db'))
+const chat = openChat(join(dirname(STATE_FILE), 'chat.db'))
 
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
-const snapshot = () => event('snapshot', { online, updated, players: [...players.values()], activity: history.recent(), perf })
+const snapshot = () =>
+  event('snapshot', { online, updated, players: [...players.values()], activity: history.recent(), perf, chat: chat.recent() })
 
 function broadcast(text) {
   for (const response of listeners) {
@@ -98,6 +115,15 @@ function apply(name, data) {
     history.perf(sample)
     perf = [...perf, sample].slice(-PERF_RECENT)
     broadcast(event('perf', sample))
+    return
+  }
+  if (name === 'chat') {
+    const line = chatLine(data)
+    if (line) broadcast(event('chat', chat.add(line, at)))
+    return
+  }
+  if (name === 'signout') {
+    if (typeof data.uuid === 'string') chat.signOutEverywhere(data.uuid)
     return
   }
   dirty = true
@@ -238,9 +264,127 @@ const json = (response, status, body) =>
 const id = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
+/** The chat's own requests. Answers in JSON, an error as { error } in words for the page to show. */
+async function chatRequest(request, response, url) {
+  const path = url.pathname
+  const token = /(?:^|;\s*)chat=([A-Za-z0-9_-]+)/.exec(request.headers.cookie ?? '')?.[1]
+  const cookie = (value, ms) =>
+    response.setHeader('Set-Cookie', `chat=${value}; Path=/api/chat; Max-Age=${Math.floor(ms / 1000)}; HttpOnly; Secure; SameSite=Strict`)
+  const fail = (status, error) => json(response, status, { error })
+
+  if (request.method === 'GET') {
+    if (path === '/chat') {
+      const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER)
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 200)
+      if (!(before > 0 && limit > 0)) return fail(400, 'optionally before (a line id) and limit')
+      return json(response, 200, { messages: chat.older(before, limit) })
+    }
+    if (path === '/chat/me') {
+      const session = chat.session(token)
+      return json(response, 200, { player: session ? { uuid: session.uuid, name: session.name } : null, open: online && SECRET !== '' })
+    }
+    return response.writeHead(404).end()
+  }
+  if (request.method !== 'POST') return response.writeHead(405).end()
+  // Only this site's own pages can send JSON with the cookie (SameSite=Strict, and no CORS here).
+  const site = request.headers['sec-fetch-site']
+  if (!request.headers['content-type']?.startsWith('application/json') || (site && site !== 'same-origin')) {
+    return fail(403, 'Only from the site itself')
+  }
+  let body
+  try {
+    body = JSON.parse(await readBody(request, 4096))
+  } catch {
+    return fail(400, 'A JSON object, please')
+  }
+
+  if (path === '/chat/link') {
+    if (typeof body?.code !== 'string' || body.code.length > 100) return fail(400, 'That link is incomplete. Type /web in game for a new one.')
+    const reply = await toMod('/link', { code: body.code })
+    if (!reply.ok) return fail(reply.status, reply.error)
+    const { uuid, name } = reply.body
+    cookie(chat.signIn(uuid, name), SESSION_MS)
+    return json(response, 200, { player: { uuid, name } })
+  }
+  if (path === '/chat/signout') {
+    if (token) chat.signOut(token)
+    cookie('', 0)
+    return json(response, 200, { player: null })
+  }
+  if (path === '/chat/send') {
+    const session = chat.session(token)
+    if (!session) return fail(401, 'Sign in first: type /web in game.')
+    const text = typeof body?.text === 'string' ? body.text.replace(/\u00a7.?|\p{Cc}/gu, '').trim() : ''
+    if (!text) return fail(400, 'Nothing to send.')
+    if (text.length > CHAT_LENGTH) return fail(400, `At most ${CHAT_LENGTH} characters.`)
+    if (!spend(session.uuid)) return fail(429, 'Slow down a little.')
+    const reply = await toMod('/say', { uuid: session.uuid, text })
+    if (reply.status === 403) {
+      chat.signOutEverywhere(session.uuid)
+      cookie('', 0)
+    }
+    if (!reply.ok) return fail(reply.status, reply.error)
+    return json(response, 200, {})
+  }
+  return response.writeHead(404).end()
+}
+
+function readBody(request, limit) {
+  return new Promise((resolve, reject) => {
+    let body = ''
+    request.setEncoding('utf8')
+    request.on('data', (chunk) => {
+      body += chunk
+      if (body.length > limit) {
+        reject(new Error('too long'))
+        request.destroy()
+      }
+    })
+    request.on('end', () => resolve(body))
+    request.on('error', reject)
+  })
+}
+
+/** Asks the mod to do something: { ok, status, body, error }. While the server's away, 503. */
+async function toMod(path, body) {
+  const away = { ok: false, status: 503, error: 'The server is offline, so the chat is read-only for now.' }
+  if (!online || !SECRET) return away
+  try {
+    const response = await fetch(`${UPSTREAM}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CONNECT_MS),
+    })
+    const answer = await response.json().catch(() => ({}))
+    if (response.status === 401) console.error('The mod refused the chat secret: check LIVE_STATS_SECRET')
+    if (response.ok) return { ok: true, status: 200, body: answer }
+    return { ok: false, status: [400, 403, 404].includes(response.status) ? response.status : 503, error: answer.error ?? away.error }
+  } catch {
+    return away
+  }
+}
+
+/** Each player's allowance of messages from the site: uuid → { tokens, at }. */
+const allowance = new Map()
+function spend(uuid) {
+  const now = Date.now()
+  const had = allowance.get(uuid) ?? { tokens: CHAT_BURST, at: now }
+  const tokens = Math.min(CHAT_BURST, had.tokens + (now - had.at) / CHAT_REFILL_MS)
+  if (tokens < 1) return false
+  allowance.set(uuid, { tokens: tokens - 1, at: now })
+  return true
+}
+
 createServer((request, response) => {
   const url = new URL(request.url, 'http://relay')
   const query = url.searchParams
+  if (url.pathname === '/chat' || url.pathname.startsWith('/chat/')) {
+    return chatRequest(request, response, url).catch((error) => {
+      console.error(`Chat request failed: ${error.message}`)
+      if (!response.headersSent) json(response, 500, { error: 'Something went wrong. Try again.' })
+    })
+  }
   if (request.method !== 'GET') return response.writeHead(405).end()
   if (url.pathname === '/healthz') return response.writeHead(200).end('ok\n')
 
@@ -282,13 +426,17 @@ createServer((request, response) => {
   response.write(snapshot())
   listeners.add(response)
   response.on('close', () => listeners.delete(response))
-}).listen(PORT, () => console.log(`Listening on ${PORT}, following ${UPSTREAM}`))
+}).listen(PORT, () => console.log(`Listening on ${PORT}, following ${UPSTREAM}${SECRET ? '' : ' (no LIVE_STATS_SECRET: chat is read-only)'}`))
 
 setInterval(() => broadcast(': keep-alive\n\n'), KEEP_ALIVE_MS)
 setInterval(save, SAVE_MS)
 setInterval(flush, FLUSH_MS)
 history.prune()
-setInterval(() => history.prune(), DAY_MS)
+chat.prune()
+setInterval(() => {
+  history.prune()
+  chat.prune()
+}, DAY_MS)
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => save().finally(() => process.exit(0)))
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

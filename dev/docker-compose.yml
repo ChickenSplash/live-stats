@@ -27,6 +27,8 @@ services:
       # The live-stats mod in the real server on this PC, or the test server from mod/test:
       # LIVE_STATS_URL=http://host.docker.internal:8111 docker compose ... up -d
       LIVE_STATS_URL: ${LIVE_STATS_URL:-http://host.docker.internal:8101}
+      # To write to the chat: that server's config/live-stats.secret.
+      LIVE_STATS_SECRET: ${LIVE_STATS_SECRET:-}
     volumes:
       - relay_state:/state
 

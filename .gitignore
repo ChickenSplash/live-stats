@@ -2,6 +2,7 @@ node_modules
 dist
 *.local
 *.log
+.env
 
 # Synced from the server: player data, Mojang's assets and the rendered map
 dev/data

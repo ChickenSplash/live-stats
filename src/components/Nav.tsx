@@ -10,6 +10,7 @@ const NAV = [
   { to: '/players', label: 'Players', end: false, icon: ['player_head', 'name_tag'] },
   { to: '/leaderboards', label: 'Leaderboards', end: false, icon: ['diamond'] },
   { to: '/activity', label: 'Activity', end: false, icon: ['writable_book'] },
+  { to: '/chat', label: 'Chat', end: false, icon: ['oak_sign'] },
   { to: '/performance', label: 'Performance', end: false, icon: ['clock'] },
   { to: '/map', label: 'Map', end: false, icon: ['filled_map'] },
 ]

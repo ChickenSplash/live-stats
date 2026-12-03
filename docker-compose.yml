@@ -27,6 +27,9 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       LIVE_STATS_URL: http://192.168.1.37:8101
+      # The mod's config/live-stats.secret, kept in .env beside this file (not in git). Without
+      # it the chat on the site is read-only.
+      LIVE_STATS_SECRET: ${LIVE_STATS_SECRET:-}
     volumes:
       - relay_state:/state
 

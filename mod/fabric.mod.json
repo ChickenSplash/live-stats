@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "name": "Live Stats",
-  "description": "Streams every player's statistics over HTTP (Server-Sent Events), live for those online, and how the server is coping, for the EEG stats site.",
+  "description": "Streams every player's statistics over HTTP (Server-Sent Events), live for those online, how the server is coping and the chat (both ways, with /web), for the EEG stats site.",
   "license": "MIT",
   "environment": "server",
   "entrypoints": {
@@ -13,6 +13,8 @@
     "fabricloader": ">=0.16",
     "fabric-lifecycle-events-v1": "*",
     "fabric-networking-api-v1": "*",
+    "fabric-message-api-v1": "*",
+    "fabric-command-api-v2": "*",
     "java": ">=25"
   }
 }

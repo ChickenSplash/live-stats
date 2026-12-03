@@ -20,6 +20,9 @@ services:
       LEVEL_TYPE: "minecraft:flat"
       VIEW_DISTANCE: "4"
       MEMORY: 2G
+      # /web's links go to the local stack, and the relay there uses this secret.
+      LIVE_STATS_SITE: http://localhost:8097
+      LIVE_STATS_SECRET: test-secret
     volumes:
       - ./data:/data
       - ../build/jar:/mods:ro
