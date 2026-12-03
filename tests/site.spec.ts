@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // The statistics all arrive on one stream, which every test stands in for with made-up players.
 // Names and icons are whatever dev/data holds (npm run collect).
@@ -304,11 +304,34 @@ test('a row that turns up in the feed flashes green; those already there stay st
   const feed = page.locator('section', { hasText: 'Live Activity' }).last()
   await expect(feed.getByRole('listitem')).toHaveCount(1)
   const rows = feed.getByRole('listitem').getByRole('link')
-  await expect(rows.first()).not.toHaveClass(/arrive/)
+  const flashing = (link: Locator) => link.evaluate((el) => el.getAnimations().length > 0)
+  expect(await flashing(rows.first())).toBe(false)
   await expect(feed.getByRole('listitem')).toHaveCount(2)
   await expect(rows.first()).toContainText('Torch')
-  await expect(rows.first()).toHaveClass(/arrive/)
-  await expect(rows.last()).not.toHaveClass(/arrive/)
+  expect(await flashing(rows.first())).toBe(true)
+  expect(await flashing(rows.last())).toBe(false)
+})
+
+test('a row that has just turned up flashes once, even when another jumps above it', async ({ page }) => {
+  // The second connection brings a new row; the third, an older row that has grown and goes on top.
+  let opened = 0
+  const stone = row(2, steve, 'minecraft:mined', 'minecraft:stone', 3)
+  const torch = row(3, steve, 'minecraft:crafted', 'minecraft:torch', 4)
+  const grown = { ...stone, amount: 9, at: Date.now() }
+  await page.route('/live/events', (route) => {
+    const n = opened++
+    route.fulfill(n === 0 ? stream([steve], { activity: [stone] }) : n === 1 ? stream([steve], { activity: [stone], then: torch }) : stream([steve], { activity: [grown, torch] }))
+  })
+  await page.goto('/')
+  const feed = page.locator('section', { hasText: 'Live Activity' }).last()
+  const rows = feed.getByRole('listitem').getByRole('link')
+  await expect(rows.first()).toContainText('Torch')
+  // Mark the flash it started with, so one started again would show up as unmarked.
+  await rows.first().evaluate((el) => [el, ...el.querySelectorAll('*')].flatMap((e) => e.getAnimations()).forEach((a) => (a.id = 'first')))
+  await expect(rows.first()).toContainText('Stone')
+  await expect(rows.first()).toContainText('9')
+  const again = await rows.last().evaluate((el) => [el, ...el.querySelectorAll('*')].flatMap((e) => e.getAnimations()).filter((a) => a.id !== 'first').length)
+  expect(again).toBe(0)
 })
 
 test('the category tabs never scroll sideways', async ({ page }) => {

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Head } from '../components/Head'
 import { Runs } from '../components/Runs'
 import { Notice, Section } from '../components/Section'
+import { arrive } from '../lib/arrive'
 import { olderChat, useChatActions, useMe } from '../lib/chat'
 import { useLive, type ChatLine } from '../lib/live'
 
@@ -146,9 +147,7 @@ function Line({ line, before, highest }: { line: ChatLine; before?: ChatLine; hi
   useEffect(() => {
     const seen = highest.current
     if (seen === null || line.id <= seen) return
-    const row = element.current
-    row?.classList.add('arrive')
-    row?.addEventListener('animationend', () => row.classList.remove('arrive'), { once: true })
+    arrive(element.current)
   }, [line.id, highest])
 
   const at = new Date(line.at)

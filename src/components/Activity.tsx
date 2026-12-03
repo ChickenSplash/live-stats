@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { Link } from 'react-router'
+import { arrive } from '../lib/arrive'
 import { categories } from '../lib/categories'
 import type { Stats } from '../lib/data'
 import { formatAgo, formatCount, formatStat, unit } from '../lib/format'
@@ -67,9 +68,7 @@ function Row({ entry, stats, highest }: { entry: Activity; stats: Stats; highest
   useEffect(() => {
     const seen = highest.current
     if (seen === null || entry.id <= seen) return
-    const row = element.current
-    row?.classList.add('arrive')
-    row?.addEventListener('animationend', () => row.classList.remove('arrive'), { once: true })
+    arrive(element.current)
   }, [entry.id, highest])
 
   return (
