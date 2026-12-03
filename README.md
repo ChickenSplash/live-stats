@@ -55,8 +55,12 @@ What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
 - `assets.json`: the game's name for every statistic, item, block and mob from the client
   jar's `en_us.json`, and which of them have an icon. Rebuilt only when the jar changes.
 - `icons/item/…`, `icons/entity/…`: item and block textures and spawn eggs from the client jar.
-  Blocks drawn as models borrow a lookalike texture (`oak_slab` → `oak_planks`); beds, chests,
-  banners and shields have none.
+  Blocks drawn as models borrow a lookalike texture (`oak_slab` → `oak_planks`, waxed copper →
+  copper, potted plants → the plant, carpets → wool); animated ones and growth stages use their
+  first frame (`fire_0`), and renamed items their new name (`scute` → `turtle_scute`). Beds,
+  chests, banners, shields, heads, decorated pots and copper golem statues are drawn in code and
+  have none: that would take rendering the game's inventory icons. The assets are rebuilt when
+  the jar or this script changes.
 - `skins/<uuid>.png`: skins from Mojang's session server, refreshed once a day
 
 Mojang's assets stay out of the repo (`dev/data` is ignored).
