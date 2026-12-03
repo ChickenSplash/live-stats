@@ -91,7 +91,7 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
 
 The menu is a sidebar (`src/components/Nav.tsx`): down the left on wide screens, with the page
 centred beside it, and below Tailwind's `lg` a header button that slides the same sidebar in
-from the right (a modal `<dialog>`). The leaderboard categories are an even grid rather than a
+from the left (a modal `<dialog>`). The leaderboard categories are an even grid rather than a
 row.
 - **Performance** (`/performance?metric=<tps|mspt|cpu|memory|entities|chunks>&period=<live|1h|6h|24h|7d|30d|90d>`):
   how the server is coping. Tiles with the live figures (tick rate, tick time, CPU, memory,

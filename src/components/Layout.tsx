@@ -7,7 +7,7 @@ import { Brand, MobileNav, Sidebar } from './Nav'
 
 /**
  * A sidebar down the left on wide screens with the page centred in the space beside it; on
- * narrower ones a header with the menu button, which brings the same sidebar in from the right.
+ * narrower ones a header with the menu button, which brings the same sidebar in from the left.
  */
 export function Layout({ children }: { children: ReactNode }) {
   const { data } = useStats()
@@ -15,14 +15,15 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh">
       <Sidebar />
       <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 py-5 sm:px-6 lg:py-8">
+        {/* The menu button on the same side the sidebar comes from. */}
         <header className="flex items-center justify-between gap-4 lg:hidden">
-          <Brand />
-          <div className="flex items-center gap-2">
-            <span className="max-[400px]:hidden">
-              <LiveBadge />
-            </span>
+          <div className="flex items-center gap-3">
             <MobileNav />
+            <Brand />
           </div>
+          <span className="max-[400px]:hidden">
+            <LiveBadge />
+          </span>
         </header>
 
         <main className="flex flex-1 flex-col gap-6">{children}</main>

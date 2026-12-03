@@ -369,12 +369,12 @@ test('on a phone the menu is a sidebar', async ({ page }, info) => {
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
   const button = page.getByRole('button', { name: 'Menu', exact: true })
   // As tall as the live badge beside it.
-  const badge = page.getByRole('banner').getByText('Online', { exact: true }).first().locator('..')
+  const badge = page.getByRole('banner').getByText('Online', { exact: true }).locator('visible=true').locator('..')
   expect((await button.boundingBox())!.height).toBe((await badge.boundingBox())!.height)
   await button.click()
   const menu = page.getByRole('dialog', { name: 'Menu' })
-  // In from the right.
-  await expect.poll(async () => Math.round((await menu.boundingBox())!.x + (await menu.boundingBox())!.width)).toBe(page.viewportSize()!.width)
+  // In from the left, where it sits on a wide screen.
+  await expect.poll(async () => Math.round((await menu.boundingBox())!.x)).toBe(0)
   await expect(menu.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()

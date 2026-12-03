@@ -74,7 +74,8 @@ export function Sidebar() {
 }
 
 /**
- * The sidebar for narrower screens: a button that slides it in from the right. A modal dialog,
+ * The sidebar for narrower screens: a button that slides it in from the left, where it sits on
+ * wide screens. A modal dialog,
  * so focus stays inside, Escape closes it, and so does a press outside or choosing a page.
  */
 export function MobileNav() {
@@ -106,7 +107,7 @@ export function MobileNav() {
         aria-label="Menu"
         // A press on the backdrop lands on the dialog itself; one on the sidebar lands inside it.
         onClick={(event) => event.target === event.currentTarget && close()}
-        className="panel fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-72 max-w-[85vw] translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:translate-x-full"
+        className="panel fixed inset-y-0 right-auto left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] -translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:-translate-x-full"
       >
         <SidebarBody close={close} />
       </dialog>
