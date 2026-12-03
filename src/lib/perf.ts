@@ -69,6 +69,8 @@ export type Metric = {
   format: (n: number) => string
   /** The top of the chart's axis, at least. */
   floor: (s: PerfSample | undefined) => number
+  /** The axis stops at floor even if a bar goes a little past it (the tick rate catching up). */
+  capped?: boolean
 }
 
 const decimal = (places: number) => new Intl.NumberFormat('en-GB', { minimumFractionDigits: places, maximumFractionDigits: places })
@@ -99,6 +101,7 @@ export const METRICS: Metric[] = [
     worstIs: 'lowest',
     format: formatTps,
     floor: (s) => s?.target ?? 20,
+    capped: true,
   },
   {
     id: 'mspt',

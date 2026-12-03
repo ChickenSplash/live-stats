@@ -53,7 +53,7 @@ function Profile({ stats, player }: { stats: Stats; player: Player }) {
         </div>
       </section>
 
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {headlines.map((h) => {
           const n = h.score(player)
           const p = n > 0 ? place(h.score) : 0

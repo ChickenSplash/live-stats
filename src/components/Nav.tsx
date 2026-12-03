@@ -12,7 +12,7 @@ const NAV = [
   { to: '/map', label: 'Map', end: false },
 ]
 
-/** Wide enough for the whole menu in the header: Tailwind's lg. */
+/** Wide enough for the sidebar to stay put beside the page: Tailwind's lg. */
 const WIDE = '(min-width: 64rem)'
 
 /** The site's name and season, linking home. */
@@ -28,29 +28,60 @@ export function Brand({ onClick }: { onClick?: () => void }) {
   )
 }
 
-/** The menu as a row of tabs, for wide screens. */
-export function MainNav() {
+/**
+ * What the sidebar holds, on a wide screen and in the phone's pop-out alike: the site's name,
+ * the pages one under another, then whether the server is up and its address. `close` is there
+ * when it's the pop-out, which choosing a page or the ✕ shuts.
+ */
+function SidebarBody({ close }: { close?: () => void }) {
   return (
-    <nav className="flex gap-1.5" aria-label="Main">
-      {NAV.map((item) => (
-        <NavLink key={item.to} to={item.to} end={item.end} className="tab">
-          {item.label}
-        </NavLink>
-      ))}
-    </nav>
+    <div className="flex h-full flex-col gap-5 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <Brand onClick={close} />
+        {close && (
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close the menu"
+            className="pixel grid size-9 shrink-0 place-items-center border-2 border-edge bg-ground text-dim transition-colors hover:border-edge-hi hover:text-ink"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+      <nav aria-label="Main" className="flex flex-col gap-1.5 border-t-2 border-edge pt-4">
+        {NAV.map((item) => (
+          <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="tab py-2">
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-2 border-t-2 border-edge pt-4">
+        <LiveBadge />
+        <CopyAddress className="justify-between" />
+      </div>
+    </div>
+  )
+}
+
+/** The sidebar that stays beside the page on wide screens; narrower ones get MobileNav. */
+export function Sidebar() {
+  return (
+    <aside className="sticky top-0 h-dvh w-60 shrink-0 overflow-y-auto border-r-2 border-edge bg-panel max-lg:hidden">
+      <SidebarBody />
+    </aside>
   )
 }
 
 /**
- * The menu for narrower screens: a button that slides a sidebar in from the right, with the
- * pages one under another, then whether the server is up and its address. A modal dialog, so
- * focus stays inside, Escape closes it, and so does a press outside or choosing a page.
+ * The sidebar for narrower screens: a button that slides it in from the right. A modal dialog,
+ * so focus stays inside, Escape closes it, and so does a press outside or choosing a page.
  */
 export function MobileNav() {
   const dialog = useRef<HTMLDialogElement>(null)
   const close = () => dialog.current?.close()
 
-  // Grown wide enough for the tabs (a turned tablet, a widened window): the sidebar isn't needed.
+  // Grown wide enough for the sidebar to stay put (a turned tablet, a widened window).
   useEffect(() => {
     const wide = matchMedia(WIDE)
     const change = () => wide.matches && dialog.current?.close()
@@ -60,12 +91,13 @@ export function MobileNav() {
 
   return (
     <>
+      {/* size-9 is the live badge's height beside it: a line of small text, its padding and border. */}
       <button
         type="button"
         onClick={() => dialog.current?.showModal()}
         aria-label="Menu"
         aria-haspopup="dialog"
-        className="grid size-10 shrink-0 place-items-center border-2 border-edge bg-panel transition-colors hover:border-edge-hi"
+        className="grid size-9 shrink-0 place-items-center border-2 border-edge bg-panel transition-colors hover:border-edge-hi"
       >
         <Bars />
       </button>
@@ -74,35 +106,9 @@ export function MobileNav() {
         aria-label="Menu"
         // A press on the backdrop lands on the dialog itself; one on the sidebar lands inside it.
         onClick={(event) => event.target === event.currentTarget && close()}
-        className="panel fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-80 max-w-[85vw] translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:translate-x-full"
+        className="panel fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-72 max-w-[85vw] translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:translate-x-full"
       >
-        <div className="flex h-full flex-col gap-5 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <Brand onClick={close} />
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close the menu"
-              className="pixel grid size-10 shrink-0 place-items-center border-2 border-edge bg-ground text-dim transition-colors hover:border-edge-hi hover:text-ink"
-            >
-              ✕
-            </button>
-          </div>
-          <nav aria-label="Main" className="flex flex-col gap-1.5 border-t-2 border-edge pt-4">
-            {NAV.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="tab flex items-center justify-between py-2.5 text-base">
-                {item.label}
-                <span className="text-xs text-faint" aria-hidden>
-                  ›
-                </span>
-              </NavLink>
-            ))}
-          </nav>
-          <div className="mt-auto flex flex-col gap-2 border-t-2 border-edge pt-4">
-            <LiveBadge />
-            <CopyAddress className="justify-between" />
-          </div>
-        </div>
+        <SidebarBody close={close} />
       </dialog>
     </>
   )
@@ -111,10 +117,10 @@ export function MobileNav() {
 /** Three blocky bars. */
 function Bars() {
   return (
-    <span className="flex w-5 flex-col gap-1" aria-hidden>
-      <span className="h-0.75 bg-ink" />
-      <span className="h-0.75 bg-ink" />
-      <span className="h-0.75 bg-ink" />
+    <span className="flex w-4.5 flex-col gap-1" aria-hidden>
+      <span className="h-0.5 bg-ink" />
+      <span className="h-0.5 bg-ink" />
+      <span className="h-0.5 bg-ink" />
     </span>
   )
 }

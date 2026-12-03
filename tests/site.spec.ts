@@ -141,17 +141,17 @@ test('the live badge shows whether the server is up', async ({ page }) => {
   // Down: the relay still has everyone's statistics, with nobody on.
   await serve(page, stream([{ ...steve, online: false }, alex], { online: false }))
   await page.goto('/')
-  // The header's badge: the sidebar has another, hidden until opened.
-  const header = page.getByRole('banner')
-  await expect(header.getByText('Offline', { exact: true }).first()).toBeVisible()
+  // Whichever badge is showing: the sidebar's on a wide screen, the header's on a phone.
+  const shown = (text: string) => page.getByText(text, { exact: true }).locator('visible=true')
+  await expect(shown('Offline')).toBeVisible()
   await expect(page.getByText(/Server offline · stats as of/)).toBeVisible()
   await expect(page.getByText('Nobody is on right now.')).toBeVisible()
 
   await page.unroute('/live/events')
   await serve(page, stream([steve, alex]))
   await page.reload()
-  await expect(header.getByText('Online', { exact: true }).first()).toBeVisible()
-  await expect(header.getByText('1 playing').first()).toBeVisible()
+  await expect(shown('Online')).toBeVisible()
+  await expect(page.getByText('1 playing').locator('visible=true')).toBeVisible()
 })
 
 test('numbers follow the stream', async ({ page }) => {
@@ -366,12 +366,31 @@ test('on a phone the menu is a sidebar', async ({ page }, info) => {
   test.skip(!info.project.name.includes('phone'), 'phones only')
   await serve(page, stream([steve, alex]))
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden()
-  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+  const button = page.getByRole('button', { name: 'Menu', exact: true })
+  // As tall as the live badge beside it.
+  const badge = page.getByRole('banner').getByText('Online', { exact: true }).first().locator('..')
+  expect((await button.boundingBox())!.height).toBe((await badge.boundingBox())!.height)
+  await button.click()
   const menu = page.getByRole('dialog', { name: 'Menu' })
+  // In from the right.
+  await expect.poll(async () => Math.round((await menu.boundingBox())!.x + (await menu.boundingBox())!.width)).toBe(page.viewportSize()!.width)
   await expect(menu.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await go(page, 'Leaderboards')
   await expect(page).toHaveURL('/leaderboards')
+})
+
+test('on a wide screen the sidebar stays beside the page', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'wide screens only')
+  await serve(page, stream([steve, alex]))
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden()
+  const sidebar = page.getByRole('complementary')
+  await expect(sidebar.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect((await sidebar.boundingBox())!.x).toBe(0)
+  // The page sits beside it, not under it.
+  const main = await page.getByRole('main').boundingBox()
+  expect(main!.x).toBeGreaterThanOrEqual((await sidebar.boundingBox())!.width)
 })

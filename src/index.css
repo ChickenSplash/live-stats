@@ -58,6 +58,12 @@
     outline-offset: 2px;
   }
 
+  /* Tailwind 4 leaves buttons with the arrow; anything pressable here gets the hand. */
+  button:not(:disabled),
+  [role='option'] {
+    cursor: pointer;
+  }
+
   ::selection {
     background: var(--color-grass-dim);
   }

@@ -30,7 +30,7 @@ export function Leaderboards({ stats }: { stats: Stats }) {
  */
 export function CategoryTabs({ current, to }: { current: Category; to: (category: Category) => string }) {
   return (
-    <nav className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 xl:grid-cols-9" aria-label="Categories">
+    <nav className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 2xl:grid-cols-9" aria-label="Categories">
       {categories.map((c) => (
         <Link
           key={c.slug}

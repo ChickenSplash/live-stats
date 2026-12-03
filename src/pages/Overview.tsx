@@ -15,7 +15,7 @@ export function Overview({ stats }: { stats: Stats }) {
   const online = players.filter((player) => player.online)
   return (
     <>
-      <section className="panel grid gap-6 p-5 sm:p-6 lg:grid-cols-[1fr_1.4fr]">
+      <section className="panel grid gap-6 p-5 sm:p-6 xl:grid-cols-[1fr_1.4fr]">
         <div className="flex flex-col justify-between gap-5">
           <div>
             <p className="text-xs tracking-wide text-grass uppercase">Survival server</p>
@@ -44,7 +44,7 @@ export function Overview({ stats }: { stats: Stats }) {
       </Section>
 
       <Section title="Records" aside={<Link to="/leaderboards" className="text-sm text-grass hover:underline">All leaderboards</Link>}>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {records.map((record) => (
             <li key={record.label}>
               <Podium stats={stats} highlight={record} />

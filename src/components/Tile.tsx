@@ -34,9 +34,10 @@ export function Tile(props: {
       <span className="num truncate text-2xl">
         <Num key={slot}>{value}</Num>
       </span>
-      {detail && <span className="text-xs leading-snug text-faint">{detail}</span>}
+      {detail && <span className="mb-2 text-xs leading-snug text-faint">{detail}</span>}
       {meter && (
-        <span className="mt-1 block h-2.5 bg-ground" aria-hidden>
+        // Pushed to the bottom, so the meters of a row of tiles line up whatever is above them.
+        <span className="mt-auto block h-2.5 bg-ground" aria-hidden>
           <span
             className="blocks block h-full transition-[width] duration-500"
             style={{ width: `${Math.max(2, meter.fill * 100)}%`, backgroundColor: meter.colour }}

@@ -89,8 +89,10 @@ npm run collect -- --server ~/Games/EEG-Season-8/data \
   every 10 s; if it drops, what's on the page stays while it retries.
   Numbers flash green when they change (`Num`), and so does a feed row that has just turned up.
 
-On screens narrower than Tailwind's `lg` the menu moves into a sidebar (`src/components/Nav.tsx`,
-a modal `<dialog>`), and the leaderboard categories are an even grid rather than a row.
+The menu is a sidebar (`src/components/Nav.tsx`): down the left on wide screens, with the page
+centred beside it, and below Tailwind's `lg` a header button that slides the same sidebar in
+from the right (a modal `<dialog>`). The leaderboard categories are an even grid rather than a
+row.
 - **Performance** (`/performance?metric=<tps|mspt|cpu|memory|entities|chunks>&period=<live|1h|6h|24h|7d|30d|90d>`):
   how the server is coping. Tiles with the live figures (tick rate, tick time, CPU, memory,
   entities, loaded chunks), each choosing what the chart below shows; meters turn gold and red as

@@ -48,7 +48,7 @@ export function PerformancePage() {
             : 'Live figures arrive once a second while the server is up.'}
         </Notice>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Live figures">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Live figures">
           {METRICS.map((m) => (
             <li key={m.id} className="grid">
               <LiveTile metric={m} sample={latest} pressed={m.id === metric.id} onPress={() => set({ metric: m.id })} />
@@ -166,7 +166,8 @@ function RangeChart({ metric, period, latest }: { metric: Metric; period: PerfPe
 
 function Chart(props: { metric: Metric; bars: Bar[]; average: number | null; worst: number | null; latest: PerfSample | undefined; paused: boolean }) {
   const { metric, bars, average, worst, latest, paused } = props
-  const tallest = Math.max(metric.floor(latest), ...bars.map((bar) => bar.values[0]))
+  // A tick rate briefly over 20 while catching up after lag shouldn't stretch the axis to 30.
+  const tallest = metric.capped ? metric.floor(latest) : Math.max(metric.floor(latest), ...bars.map((bar) => bar.values[0]))
   return (
     <>
       <p className="text-sm text-dim">

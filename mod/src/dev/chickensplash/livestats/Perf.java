@@ -25,6 +25,7 @@ import net.minecraft.server.level.ServerLevel;
 final class Perf {
     /** The tick rate is worked out over this many seconds, so one late tick doesn't make it jump. */
     private static final int WINDOW = 5;
+    private static final long GAP_NANOS = 2_500_000_000L;
     private static final Path STATUS = Path.of("/proc/self/status");
 
     private final MinecraftServer server;
@@ -54,11 +55,18 @@ final class Perf {
     /** On the clock, once a second. */
     String event() {
         long now = System.nanoTime();
+        // A gap means the whole process was stopped (the container's autopause) or only just
+        // started: ticks counted across it would read as a crawl, so start the window afresh.
+        if (!ticks.isEmpty() && now - ticks.getLast()[0] > GAP_NANOS) ticks.clear();
         ticks.addLast(new long[] {now, server.getTickCount()});
         if (ticks.size() > WINDOW + 1) ticks.removeFirst();
         long[] first = ticks.getFirst();
         double seconds = (now - first[0]) / 1e9;
-        double tps = seconds > 0 ? (server.getTickCount() - first[1]) / seconds : 0;
+        float target = server.tickRateManager().tickrate();
+        // With no window yet, what the game's own tick times allow for.
+        double tps = seconds > 0.5
+            ? (server.getTickCount() - first[1]) / seconds
+            : Math.min(target, 1e9 / Math.max(1, server.getAverageTickTimeNanos()));
 
         long most = 0;
         for (long nanos : server.getTickTimesNanos()) most = Math.max(most, nanos);
@@ -67,7 +75,7 @@ final class Perf {
         JsonObject json = new JsonObject();
         json.addProperty("at", System.currentTimeMillis());
         json.addProperty("tps", round(tps, 2));
-        json.addProperty("target", server.tickRateManager().tickrate());
+        json.addProperty("target", target);
         // The game's own average and slowest of its last 100 ticks.
         json.addProperty("mspt", round(server.getAverageTickTimeNanos() / 1e6, 2));
         json.addProperty("msptMax", round(most / 1e6, 2));

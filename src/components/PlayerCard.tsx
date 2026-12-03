@@ -33,7 +33,7 @@ export function PlayerCard({ player }: { player: Player }) {
 
 export function PlayerGrid({ players }: { players: Player[] }) {
   return (
-    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {players.map((player) => (
         <li key={player.uuid}>
           <PlayerCard player={player} />
