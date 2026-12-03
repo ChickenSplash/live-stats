@@ -310,6 +310,10 @@ test('a row that turns up in the feed flashes green; those already there stay st
   await expect(rows.first()).toContainText('Torch')
   expect(await flashing(rows.first())).toBe(true)
   expect(await flashing(rows.last())).toBe(false)
+  // Text that takes its colour from the row fades with it, rather than staying green and snapping back.
+  await page.waitForTimeout(500)
+  const [whole, amount] = await rows.first().evaluate((el) => [el, el.querySelector('.num')!].map((e) => getComputedStyle(e).color))
+  expect(amount).toBe(whole)
 })
 
 test('a row that has just turned up flashes once, even when another jumps above it', async ({ page }) => {
