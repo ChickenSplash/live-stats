@@ -1,12 +1,11 @@
 // The chat's memory, in its own SQLite file beside the history: every line the mod sends (what
 // players said, in game or from the site, and the server's own lines such as deaths), and the
-// site's sign-ins. A sign-in is a random token in the browser's cookie; only its hash is kept.
+// site's sign-ins. Lines are kept for good; sign-ins end after SESSION_MS. A sign-in is a random token in the browser's cookie; only its hash is kept.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 
 const DAY = 86_400_000
-const KEEP_MS = 90 * DAY
 export const SESSION_MS = 180 * DAY
 /** How many lines every browser gets up front. */
 const RECENT = 100
@@ -79,10 +78,9 @@ export function openChat(file) {
     /** Everywhere: /web signout in game, or no longer allowed on the server. */
     signOutEverywhere: (uuid) => dropSessions.run(uuid),
 
+    /** Forgets sign-ins past their time. The chat itself is never pruned. */
     prune() {
-      const now = Date.now()
-      db.prepare('DELETE FROM messages WHERE at < ?').run(now - KEEP_MS)
-      db.prepare('DELETE FROM sessions WHERE created < ?').run(now - SESSION_MS)
+      db.prepare('DELETE FROM sessions WHERE created < ?').run(Date.now() - SESSION_MS)
     },
   }
 }

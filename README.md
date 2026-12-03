@@ -52,7 +52,7 @@ live for those online            and saved to a file                  /live/even
 - **Chat** is the mod's too, both ways. Everything everyone can see in game goes out as `chat`
   events: what players say, and the server's own lines (deaths, joins, advancements, `/say`,
   `/me`) styled as the game styles them; private messages never do. The relay keeps them in
-  `chat.db` beside `history.db` (90 days), sends the latest 100 with the snapshot and older ones
+  `chat.db` beside `history.db` (for good), sends the latest 100 with the snapshot and older ones
   from `/api/chat?before=&limit=`. Anyone can read it. A player who types `/web` in game gets a
   link, only for them, good once for five minutes, to `/chat#link=<code>` (after the `#`, so it
   never reaches a log). The page trades the code at `/api/chat/link`: the relay asks the mod who
