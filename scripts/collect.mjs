@@ -166,6 +166,11 @@ function lookalikes(path, depth = 0) {
   return [...new Set(names.flatMap((name) => [name, ...lookalikes(name, depth + 1)]))]
 }
 
+/** A PNG's width, from its header. */
+async function pngWidth(path) {
+  return (await readFile(path)).readUInt32BE(16)
+}
+
 // The icon export, if there is one to trust: what made it and when, or null. Exports before
 // icon-export 1.0.3 could have icons in each other's places: 1.0.1 overflowed the game's item
 // atlas, and both it and 1.0.2 could photograph a page before it was drawn.
@@ -214,6 +219,9 @@ async function copyIcons(jar, labels, out, render) {
         ]
         for (const source of candidates) {
           if (!(await exists(source))) continue
+          // Item and block textures are 16 wide (taller for animation strips). Wider ones are
+          // sheets wrapped round a 3D model (the straw bed, shelves): no use as an icon.
+          if (!source.startsWith(renders ?? '\0') && (await pngWidth(source)) > 16) continue
           await mkdir(join(out, 'icons', kind, ns), { recursive: true })
           await copyFile(source, join(out, 'icons', kind, ns, `${path}.png`))
           icons[kind].push(id)
