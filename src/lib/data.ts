@@ -8,6 +8,8 @@ export type { Player }
 
 /** What scripts/collect.mjs writes to /data/assets.json: the game's names, and what has an icon. */
 type Assets = {
+  /** What they were built from: the client jar, the script, and when the icons were exported. */
+  jar: { name: string; modified: number; script: string; rendered?: string | null }
   labels: Record<Kind, Record<string, string>>
   icons: Record<Exclude<Kind, 'stat'>, string[]>
 }
@@ -63,6 +65,35 @@ function byPlayTime(a: Player, b: Player) {
   return playTime(b) - playTime(a)
 }
 
+/**
+ * Where an icon is served. Icons are cached for an hour (Cloudflare included), so the URL
+ * carries which build of them it is: new icons show at once rather than an hour later.
+ */
+export function iconUrl(kind: 'item' | 'entity', id: string, assets: Assets | undefined) {
+  const [ns, path] = id.split(':')
+  const { modified = 0, script = '', rendered = '' } = assets?.jar ?? {}
+  return `/data/icons/${kind}/${ns}/${path}.png?v=${hash(`${modified}${script}${rendered ?? ''}`)}`
+}
+
+function hash(text: string) {
+  let h = 0
+  for (const c of text) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0
+  return (h >>> 0).toString(36)
+}
+
+/** The game's names and icons, fetched once and shared. */
+export function useAssets() {
+  return useQuery({
+    queryKey: ['assets'],
+    queryFn: async () => {
+      const response = await fetch('/data/assets.json')
+      if (!response.ok) throw new Error(`assets.json: ${response.status}`)
+      return (await response.json()) as Assets
+    },
+    staleTime: Infinity,
+  })
+}
+
 function prepare(live: Live, assets: Assets | undefined): Stats {
   const icons = {
     item: new Set(assets?.icons.item),
@@ -75,8 +106,7 @@ function prepare(live: Live, assets: Assets | undefined): Stats {
     label: (kind, id) => assets?.labels[kind]?.[id] ?? humanise(id),
     icon: (kind, id) => {
       if (kind === 'stat' || !icons[kind].has(id)) return undefined
-      const [ns, path] = id.split(':')
-      return `/data/icons/${kind}/${ns}/${path}.png`
+      return iconUrl(kind, id, assets)
     },
   }
 }
@@ -87,15 +117,7 @@ function prepare(live: Live, assets: Assets | undefined): Stats {
  */
 export function useStats() {
   const { live, failed } = useFeed()
-  const assets = useQuery({
-    queryKey: ['assets'],
-    queryFn: async () => {
-      const response = await fetch('/data/assets.json')
-      if (!response.ok) throw new Error(`assets.json: ${response.status}`)
-      return (await response.json()) as Assets
-    },
-    staleTime: Infinity,
-  })
+  const assets = useAssets()
   const data = useMemo(() => live && prepare(live, assets.data), [live, assets.data])
   return { data, isPending: !live && !failed, isError: !live && failed }
 }
