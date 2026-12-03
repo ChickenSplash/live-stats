@@ -163,7 +163,7 @@ function Line({ line, before, highest }: { line: ChatLine; before?: ChatLine; hi
         {line.kind === 'game' ? (
           <>
             <span className="size-5 shrink-0" aria-hidden />
-            <p className="min-w-0 flex-1 text-sm leading-6 break-words whitespace-pre-wrap text-dim">
+            <p className="pixel min-w-0 flex-1 text-sm leading-6 break-words whitespace-pre-wrap text-dim">
               <Runs runs={line.runs} />
             </p>
           </>

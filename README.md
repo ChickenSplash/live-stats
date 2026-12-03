@@ -119,7 +119,7 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
   Buckets are days and weeks in the viewer's own time zone. Leaderboards link here.
 - **Chat** (`/chat`): the in-game chat, live, newest at the bottom, with older lines on request.
   Players' lines have their head and name (linking to their page), those sent from the site a
-  "web" tag; the server's own are dimmed, in the game's colours. Below it, how to sign in, or
+  "web" tag; the server's own are dimmed, in the game's colours and the pixel font of the names. Below it, how to sign in, or
   for a signed-in player the box to write in (read-only while the server is off).
 - **Players** (`/players`): everyone who has played, most played first, with a search
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
