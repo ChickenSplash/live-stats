@@ -4,13 +4,14 @@ import { useSearchParams } from 'react-router'
 import { ActivityList } from '../components/Activity'
 import { BarChart, type Series } from '../components/BarChart'
 import { Num } from '../components/Num'
-import { Section } from '../components/Section'
+import { PageTitle, Section } from '../components/Section'
 import { Select } from '../components/Select'
 import { categories } from '../lib/categories'
 import { entries, findCategory, type Stats } from '../lib/data'
 import { formatCount, formatStat } from '../lib/format'
 import { PERIODS, axisTicks, bucketLabel, bucketStart, bucketsBetween, totalOf, useGains, type By, type Gains } from '../lib/history'
 import { useLive, type Activity } from '../lib/live'
+import { uptimeFor, useUptime } from '../lib/uptime'
 
 const HOUR = 3_600_000
 const PAGE = 50
@@ -23,6 +24,7 @@ const OTHERS: Series = { id: 'others', name: 'Everyone else', colour: '#6b6f77' 
 export function ActivityPage({ stats }: { stats: Stats }) {
   return (
     <>
+      <PageTitle title="Activity" />
       <History stats={stats} />
       <Feed stats={stats} />
     </>
@@ -58,14 +60,16 @@ function History({ stats }: { stats: Stats }) {
   const to = useHourEnd()
   const asked = period.ms === Infinity ? 0 : to - period.ms
   const { data, isError } = useGains(category.id, key, asked, to)
+  const from = period.ms === Infinity ? (data?.since ?? 0) : asked
+  // Hour by hour, added up into the chart's hours, days or weeks in the viewer's time zone.
+  const { data: uptime } = useUptime(from, to, 60, data !== undefined)
 
   const label = key ? stats.label(category.kind, key) : all!
   const format = (n: number) => (key ? formatStat(key, n) : formatCount(n))
 
   const chart = useMemo(() => {
     if (!data) return null
-    const from = period.ms === Infinity ? data.since : asked
-    const starts = bucketsBetween(from, to - 1, by)
+    const starts = bucketsBetween(period.ms === Infinity ? data.since : asked, to - 1, by)
     const index = new Map(starts.map((start, i) => [start, i]))
 
     // By uuid, not by rank, so nobody changes colour when the order of play time does.
@@ -85,11 +89,13 @@ function History({ stats }: { stats: Stats }) {
     const column = new Map(series.map((s, i) => [s.id, i]))
     if ([...present].some((uuid) => !column.has(uuid))) series.push(OTHERS)
 
-    const bars = starts.map((start) => ({
+    const states = uptimeFor(uptime, starts, to, (ms) => bucketStart(ms, by))
+    const bars = starts.map((start, i) => ({
       label: bucketLabel(start, by),
       title: bucketLabel(start, by, true),
       values: series.map(() => 0),
       marked: false,
+      uptime: states?.[i],
     }))
     const totals = series.map(() => 0)
     for (const [hour, uuid, amount] of hours) {
@@ -105,7 +111,7 @@ function History({ stats }: { stats: Stats }) {
     }
     const tallest = Math.max(0, ...bars.map((bar) => bar.values.reduce((sum, n) => sum + n, 0)))
     return { series, bars, totals, ticks: axisTicks(key, tallest), marked: bars.some((bar) => bar.marked) }
-  }, [data, asked, to, by, period.ms, stats.players, hidden, key, category.id])
+  }, [data, asked, to, by, period.ms, stats.players, hidden, key, category.id, uptime])
 
   const total = chart ? chart.totals.reduce((sum, n, i) => (hidden.has(chart.series[i].id) ? sum : sum + n), 0) : 0
   const toggle = (id: string) => setHidden((now) => new Set(now.has(id) ? [...now].filter((x) => x !== id) : [...now, id]))

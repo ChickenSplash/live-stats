@@ -359,10 +359,14 @@ test('the performance page shows live figures and how the server coped', async (
     })
     return route.fulfill({ json: { step: 1, since: (minute - 100) * 60_000, rows: [bucket(minute - 3, 18, 12.5), bucket(minute - 2, 20, 19), bucket(minute - 1, null, null)] } })
   })
+  await page.route('**/api/uptime?*', (route) =>
+    route.fulfill({ json: { step: 1, since: (minute - 100) * 60_000, rows: [[minute - 3, 60, 0], [minute - 2, 60, 0], [minute - 1, 0, 60]] } }),
+  )
   await serve(page, stream([steve, alex], { perf: [sample({ at: Date.now() - 1000, tps: 20 }), sample()] }))
   await page.goto('/')
   await go(page, 'Performance')
   await expect(page).toHaveURL('/performance')
+  await expect(page.getByRole('status').getByText('Server running')).toBeVisible()
 
   const live = page.getByRole('list', { name: 'Live figures' })
   await expect(live.getByRole('button', { name: /Tick rate\s*19\.6/ })).toHaveAttribute('aria-pressed', 'true')
@@ -374,7 +378,8 @@ test('the performance page shows live figures and how the server coped', async (
   const history = page.locator('section', { hasText: 'Over time' })
   const summary = history.getByText(/average/)
   await expect(summary).toHaveText(/^19\.0\s*average tick rate · lowest 12\.5$/)
-  await expect(history.getByText(/paused while nobody was on/)).toBeVisible()
+  // Under the bars, whether the server was running, paused or off.
+  await expect(history.getByLabel(/the server's state/)).toHaveText(/Running\s*Paused, nobody on\s*Off/)
 
   // A tile picks what the chart shows.
   await live.getByRole('button', { name: /CPU/ }).click()
@@ -395,6 +400,7 @@ test('the performance page says so while the server is offline', async ({ page }
   await page.route('**/api/perf?*', (route) => route.fulfill({ json: { step: 1, since: null, rows: [] } }))
   await serve(page, stream([{ ...steve, online: false }], { online: false }))
   await page.goto('/performance')
+  await expect(page.getByRole('status').getByText('Server off')).toBeVisible()
   await expect(page.getByText('The server is offline')).toBeVisible()
   await expect(page.getByText('Nothing recorded in this period.')).toBeVisible()
 })

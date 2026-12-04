@@ -12,6 +12,19 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   )
 }
 
+/** The top of a page: its title, anything that goes beside it, and anything under it (tabs). The same on every page. */
+export function PageTitle({ title, aside, children }: { title: string; aside?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex min-h-10 flex-wrap items-end justify-between gap-3">
+        <h1 className="pixel text-3xl font-bold">{title}</h1>
+        {aside}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 /** Loading, error and empty states share one look. */
 export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   return (

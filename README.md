@@ -49,6 +49,12 @@ live for those online            and saved to a file                  /live/even
   passes each on, keeps the last two minutes for the snapshot, and adds it to that minute's row
   in `perf_minute` (sums and extremes, so any bucket size averages exactly), kept 90 days.
   `/api/perf?from=&to=&step=` answers in buckets of 1, 5, 15, 60, 360 or 1440 minutes.
+- **Uptime**: whether the server was running, paused (nobody on, so the game waits) or off,
+  minute by minute in `uptime_minute` (seconds running and paused; the rest it was off), kept for
+  good. The relay writes it from the same `perf` samples; before those, and wherever the relay
+  missed the server, it was filled once from the server's logs (below). `/api/uptime?from=&to=&step=`
+  answers in the same buckets as `/api/perf`. Both graphs draw it as a strip under the bars, the
+  slots behind them tinted gold where the server was mostly paused and hatched where mostly off.
 - **Chat** is the mod's too, both ways. Everything everyone can see in game goes out as `chat`
   events: what players say, and the server's own lines (deaths, joins, advancements, `/say`,
   `/me`) styled as the game styles them; private messages never do. The relay keeps them in
@@ -117,7 +123,8 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
   (the same player always the same colour; click a name to leave them out), with a table of
   the same figures; then the whole feed, by player if wanted, with older rows on request.
   Buckets are days and weeks in the viewer's own time zone. Leaderboards link here.
-- **Chat** (`/chat`): the in-game chat, live, newest at the bottom, with older lines on request.
+- **Chat** (`/chat`): the in-game chat, live, newest at the bottom, filling the page down to the
+  footer; older lines load by themselves on scrolling up.
   Players' lines have their head and name (linking to their page), those sent from the site a
   "web" tag; the server's own are dimmed, in the game's colours and the pixel font of the names. Below it, how to sign in, or
   for a signed-in player the box to write in (read-only while the server is off).
@@ -149,7 +156,8 @@ row.
   entities, loaded chunks), each choosing what the chart below shows; meters turn gold and red as
   things get strained. The chart is the last two minutes a second at a time from the stream, or
   a longer period from `/api/perf` (averages per bucket, with the period's worst moment beside
-  them). While the game is paused with nobody on, tick figures are left out rather than shown as
+  them), with the uptime strip under it. Beside the title, whether the server is running, paused
+  or off. While the game is paused with nobody on, tick figures are left out rather than shown as
   lag.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe
@@ -237,5 +245,17 @@ docker exec live-stats-test rcon-cli -- 'execute as Bot run web'   # a test serv
 ```
 
 ## History from before recording began
+
+Every page starts with the same title (`PageTitle` in `Section.tsx`), bar Overview and the
+player pages, which have their own.
+
+The server's on, paused and off bands were filled once the same way, from the logs, by
+`relay/backfill-uptime.mjs` (see its header). It also marked paused the empty minutes the mod
+before 2.3.1 reported as ticking at nothing (it only knew `/tick freeze`); the relay now treats
+an empty server ticking at nothing as paused too, whatever the mod says.
+
+```
+node scripts/uptime.mjs ~/Games/EEG-Season-8/data/logs | docker compose run --rm -T relay node /app/backfill-uptime.mjs --write
+```
 
 The relay began recording on 2 Dec 2026; the season began on 18 Nov. `relay/backfill.mjs` filled the gap once: each player's totals from before recording, spread over the hours the server's logs show them online (`scripts/sessions.mjs` reads the logs). So the graphs add up to the totals, and anything before `meta.estimated_before` in `history.db` is an estimate. `--undo` removes it; the files as they were are in `before-backfill/` in the relay's volume.

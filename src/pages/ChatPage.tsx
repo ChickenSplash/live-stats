@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, 
 import { Link } from 'react-router'
 import { Head } from '../components/Head'
 import { Runs } from '../components/Runs'
-import { Notice, Section } from '../components/Section'
+import { Notice, PageTitle } from '../components/Section'
 import { arrive } from '../lib/arrive'
 import { olderChat, useChatActions, useMe } from '../lib/chat'
 import { useLive, type ChatLine } from '../lib/live'
@@ -11,6 +11,8 @@ const PAGE = 100
 const MAX_LENGTH = 256
 /** This close to the bottom counts as at the bottom, so new lines keep it there. */
 const NEAR_BOTTOM = 48
+/** Scrolled up to within this of the top, the next older lines load. */
+const NEAR_TOP = 400
 
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const full = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short' })
@@ -41,10 +43,12 @@ export function ChatPage() {
   if (!live) return <Notice title="Loading the chat…" />
   const signedIn = me?.player
   return (
-    <Section
-      title="Chat"
-      aside={<span className="text-sm text-dim max-sm:hidden">{signedIn ? `Signed in as ${signedIn.name}` : 'Live from the server'}</span>}
-    >
+    // Fills the page down to the footer, the lines scrolling inside it.
+    <div className="flex flex-1 flex-col gap-3">
+      <PageTitle
+        title="Chat"
+        aside={<span className="text-sm text-dim max-sm:hidden">{signedIn ? `Signed in as ${signedIn.name}` : 'Live from the server'}</span>}
+      />
       {link.isError && (
         <p role="alert" className="border-2 border-redstone/60 bg-panel px-4 py-3 text-sm">
           {link.error.message}
@@ -55,11 +59,11 @@ export function ChatPage() {
           You're signed in as <span className="pixel">{link.data.player?.name}</span>: what you write here shows in game.
         </p>
       )}
-      <div className="panel flex flex-col">
+      <div className="panel flex min-h-96 flex-1 flex-col">
         <Log lines={live.chat} />
         <Composer online={live.online} />
       </div>
-    </Section>
+    </div>
   )
 }
 
@@ -73,6 +77,7 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
   const [older, setOlder] = useState<ChatLine[]>([])
   const [more, setMore] = useState(true)
   const [loading, setLoading] = useState(false)
+  const busy = useRef(false)
   const [failed, setFailed] = useState(false)
 
   const lines = useMemo(() => {
@@ -99,6 +104,8 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
   }, [lines])
 
   async function loadOlder() {
+    if (busy.current) return
+    busy.current = true
     setLoading(true)
     setFailed(false)
     try {
@@ -109,6 +116,7 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
     } catch {
       setFailed(true)
     } finally {
+      busy.current = false
       setLoading(false)
     }
   }
@@ -120,8 +128,12 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
       onScroll={(event) => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
         atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM
+        // Older lines load by themselves on the way up; only a failure waits for the button.
+        if (scrollTop < NEAR_TOP && hasOlder && !failed) loadOlder()
       }}
-      className="flex h-[min(65dvh,44rem)] flex-col gap-0.5 overflow-y-auto p-2 sm:p-3"
+      // As tall as the space left down to the footer, however many lines there are: contain-size
+      // keeps the lines from making the page itself taller.
+      className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2 contain-size sm:p-3"
     >
       {hasOlder && (
         <li className="self-center pb-2">

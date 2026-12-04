@@ -5,7 +5,7 @@ import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
-import { Notice } from '../components/Section'
+import { Notice, PageTitle } from '../components/Section'
 import { categories, type Category } from '../lib/categories'
 import { entries, findCategory, ranking, total, value, type Stats } from '../lib/data'
 import { formatCount, formatStat } from '../lib/format'
@@ -16,10 +16,9 @@ export function Leaderboards({ stats }: { stats: Stats }) {
   if (!category) return <NotFound />
   return (
     <>
-      <div className="flex flex-col gap-3">
-        <h1 className="pixel text-3xl font-bold">Leaderboards</h1>
+      <PageTitle title="Leaderboards">
         <CategoryTabs current={category} to={(c) => `/leaderboards/${c.slug}`} />
-      </div>
+      </PageTitle>
       <Board key={category.slug} stats={stats} category={category} />
     </>
   )

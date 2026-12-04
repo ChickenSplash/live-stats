@@ -2,10 +2,11 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { BarChart, type Bar } from '../components/BarChart'
 import { Num } from '../components/Num'
-import { Notice, Section } from '../components/Section'
+import { Notice, PageTitle, Section } from '../components/Section'
 import { Select } from '../components/Select'
 import { Tile } from '../components/Tile'
 import { useFeed, usePerf, type PerfSample } from '../lib/live'
+import { uptimeFor, useUptime } from '../lib/uptime'
 import {
   METRICS,
   PERF_PERIODS,
@@ -36,10 +37,7 @@ export function PerformancePage() {
 
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <h1 className="pixel text-3xl font-bold">Performance</h1>
-        <p className="text-sm text-dim">How the server is coping, live from the game once a second.</p>
-      </div>
+      <PageTitle title="Performance" aside={<ServerState state={failed ? null : !live ? undefined : !live.online ? 'off' : latest?.paused ? 'paused' : 'running'} />} />
 
       {!latest ? (
         <Notice title={failed ? "Couldn't reach the site's relay" : live && !live.online ? 'The server is offline' : 'Waiting for the server…'}>
@@ -80,6 +78,25 @@ export function PerformancePage() {
   )
 }
 
+const STATE = {
+  running: { label: 'Server running', dot: 'live-dot bg-grass', note: 'Live figures once a second' },
+  paused: { label: 'Server paused', dot: 'bg-gold', note: 'Nobody on, so the game waits' },
+  off: { label: 'Server off', dot: 'bg-redstone', note: 'Back when it starts' },
+}
+
+/** Running, paused or off, at a glance. null: the relay can't be reached; undefined: not known yet. */
+function ServerState({ state }: { state: keyof typeof STATE | null | undefined }) {
+  if (state === undefined) return null
+  const shown = state === null ? { label: 'No connection', dot: 'bg-faint', note: 'Trying again' } : STATE[state]
+  return (
+    <span role="status" className="flex items-center gap-2.5 border-2 border-edge bg-panel px-3 py-1.5 text-sm">
+      <span className={`size-2.5 ${shown.dot}`} aria-hidden />
+      <span className="pixel">{shown.label}</span>
+      <span className="text-dim max-sm:hidden">{shown.note}</span>
+    </span>
+  )
+}
+
 function LiveTile({ metric, sample, pressed, onPress }: { metric: Metric; sample: PerfSample; pressed: boolean; onPress: () => void }) {
   const now = metric.now(sample)
   const hasMeter = metric.id !== 'entities' && metric.id !== 'chunks'
@@ -102,7 +119,7 @@ function LiveChart({ metric, samples }: { metric: Metric; samples: PerfSample[] 
     label: perfLabel(s.at, 0),
     title: perfLabel(s.at, 0, true),
     values: [metric.now(s) ?? 0],
-    marked: metric.now(s) === null,
+    uptime: s.paused ? { running: 0, paused: 1, off: 0 } : { running: 1, paused: 0, off: 0 },
   }))
   const values = samples.map((s) => metric.now(s)).filter((n): n is number => n !== null)
   return (
@@ -112,7 +129,6 @@ function LiveChart({ metric, samples }: { metric: Metric; samples: PerfSample[] 
       average={values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : null}
       worst={values.length ? (metric.worstIs === 'lowest' ? Math.min(...values) : Math.max(...values)) : null}
       latest={samples.at(-1)}
-      paused={bars.some((bar) => bar.marked)}
     />
   )
 }
@@ -121,26 +137,31 @@ function LiveChart({ metric, samples }: { metric: Metric; samples: PerfSample[] 
 function RangeChart({ metric, period, latest }: { metric: Metric; period: PerfPeriod; latest: PerfSample | undefined }) {
   const to = useMinuteEnd()
   const { data, isError } = usePerfRange(period, to)
+  const size = period.step * MINUTE
+  const from = Math.floor((to - period.ms) / size) * size
+  const { data: uptime } = useUptime(from, to, period.step, period.step > 0)
 
   const chart = useMemo(() => {
     if (!data || data.step !== period.step) return null
-    const size = period.step * MINUTE
     const byMinute = new Map(data.rows.map((row) => [row.minute, row]))
     const bars: Bar[] = []
     const shown: PerfRow[] = []
+    const starts: number[] = []
     // Every bucket in the period, empty ones (the server off) included, lined up as the relay
     // lines them up: whole steps since 1970.
     for (let start = Math.floor(data.from / size) * size; start < data.to; start += size) {
       const row = byMinute.get(start / MINUTE)
       const average = row ? metric.average(row) : null
       if (row) shown.push(row)
+      starts.push(start)
       bars.push({
         label: perfLabel(start, period.step),
         title: perfLabel(start, period.step, true),
         values: [average ?? 0],
-        marked: row !== undefined && average === null,
       })
     }
+    const states = uptimeFor(uptime, starts, data.to, (ms) => Math.floor(ms / size) * size)
+    if (states) bars.forEach((bar, i) => (bar.uptime = states[i]))
     // The period's average, weighting each bucket by how many samples went into it.
     let sum = 0
     let weight = 0
@@ -156,23 +177,23 @@ function RangeChart({ metric, period, latest }: { metric: Metric; period: PerfPe
       if (bad !== null) worst = worst === null ? bad : metric.worstIs === 'lowest' ? Math.min(worst, bad) : Math.max(worst, bad)
     }
     return { bars, average: weight > 0 ? sum / weight : null, worst, empty: shown.length === 0 }
-  }, [data, metric, period.step])
+  }, [data, metric, period.step, size, uptime])
 
   if (isError) return <p className="py-10 text-center text-sm text-faint">Couldn't load the history. Try again in a minute.</p>
   if (!chart) return <p className="py-10 text-center text-sm text-faint">Loading…</p>
   if (chart.empty) return <p className="py-10 text-center text-sm text-faint">Nothing recorded in this period.</p>
-  return <Chart metric={metric} bars={chart.bars} average={chart.average} worst={chart.worst} latest={latest} paused={chart.bars.some((b) => b.marked)} />
+  return <Chart metric={metric} bars={chart.bars} average={chart.average} worst={chart.worst} latest={latest} />
 }
 
-function Chart(props: { metric: Metric; bars: Bar[]; average: number | null; worst: number | null; latest: PerfSample | undefined; paused: boolean }) {
-  const { metric, bars, average, worst, latest, paused } = props
+function Chart(props: { metric: Metric; bars: Bar[]; average: number | null; worst: number | null; latest: PerfSample | undefined }) {
+  const { metric, bars, average, worst, latest } = props
   // A tick rate briefly over 20 while catching up after lag shouldn't stretch the axis to 30.
   const tallest = metric.capped ? metric.floor(latest) : Math.max(metric.floor(latest), ...bars.map((bar) => bar.values[0]))
   return (
     <>
       <p className="text-sm text-dim">
         {average === null ? (
-          'Paused throughout'
+          'Server paused throughout'
         ) : (
           <>
             <Num key={metric.id} className="num mr-2 text-3xl text-ink">
@@ -184,7 +205,6 @@ function Chart(props: { metric: Metric; bars: Bar[]; average: number | null; wor
         )}
       </p>
       <BarChart bars={bars} series={[{ id: metric.id, name: metric.label, colour: GRASS }]} ticks={niceTicks(tallest)} format={metric.format} />
-      {paused && <p className="text-xs text-faint">▲ the game was paused while nobody was on, so it wasn't ticking.</p>}
     </>
   )
 }

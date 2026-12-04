@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryUsage;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -35,9 +37,38 @@ final class Perf {
     private long gcMillis = -1;
     private volatile int chunks;
     private volatile int entities;
+    /** The game's count of ticks with nobody on, and after how many it pauses: null if it can't be read. */
+    private final Field emptyTicks;
+    private final int pauseAfterTicks;
 
     Perf(MinecraftServer server) {
         this.server = server;
+        // isPaused() is only the single-player pause menu: a dedicated server waiting for players
+        // (pause-when-empty-seconds) says so nowhere public, so read the game's own counter.
+        Field field = null;
+        int after = 0;
+        try {
+            Method seconds = MinecraftServer.class.getDeclaredMethod("pauseWhenEmptySeconds");
+            seconds.setAccessible(true);
+            after = (int) seconds.invoke(server) * 20;
+            field = MinecraftServer.class.getDeclaredField("emptyTicks");
+            field.setAccessible(true);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LiveStats.LOG.warn("Can't tell when the server pauses while empty: {}", e.toString());
+            field = null;
+        }
+        emptyTicks = field;
+        pauseAfterTicks = after;
+    }
+
+    /** Waiting for players: the game stops ticking a set time after the last one leaves. */
+    private boolean pausedEmpty() {
+        if (emptyTicks == null || pauseAfterTicks <= 0) return false;
+        try {
+            return emptyTicks.getInt(server) >= pauseAfterTicks;
+        } catch (IllegalAccessException e) {
+            return false;
+        }
     }
 
     /** On the server thread. */
@@ -80,7 +111,7 @@ final class Perf {
         json.addProperty("mspt", round(server.getAverageTickTimeNanos() / 1e6, 2));
         json.addProperty("msptMax", round(most / 1e6, 2));
         // Waiting for players (pause-when-empty-seconds) or frozen with /tick freeze: not lag.
-        json.addProperty("paused", server.isPaused() || server.tickRateManager().isFrozen());
+        json.addProperty("paused", pausedEmpty() || server.isPaused() || server.tickRateManager().isFrozen());
         // Share of the whole machine, 0 to 1, as the JVM sees it (the container's limit, if any).
         json.addProperty("cpu", round(Math.max(0, os.getProcessCpuLoad()), 4));
         json.addProperty("cores", os.getAvailableProcessors());

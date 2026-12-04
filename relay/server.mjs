@@ -17,6 +17,7 @@
 //   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
 //   GET /activity   ?before=&limit=&player= → older feed rows
 //   GET /perf       ?from=&to=&step= → how the server coped, in buckets of step minutes
+//   GET /uptime     ?from=&to=&step= → seconds running and paused, in buckets of step minutes
 //   GET /chat       ?before=&limit= → older chat lines
 //   GET /chat/me    → { player } signed in with this browser's cookie, or null; { open } whether it can write now
 //   POST /chat/link    { code } from /web's link → signs this browser in, as the player it was given to
@@ -28,7 +29,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { chatLine, openChat, SESSION_MS } from './chat.mjs'
-import { inFeed, openHistory } from './history.mjs'
+import { inFeed, openHistory, pausedNow } from './history.mjs'
 
 const UPSTREAM = process.env.LIVE_STATS_URL ?? 'http://localhost:8101'
 const STATE_FILE = process.env.STATE_FILE ?? 'state.json'
@@ -111,7 +112,7 @@ function apply(name, data) {
   updated = at
   if (name === 'perf') {
     // Timed by the relay's clock, like everything else it records.
-    const sample = { ...data, at }
+    const sample = { ...data, at, paused: pausedNow(data) }
     history.perf(sample)
     perf = [...perf, sample].slice(-PERF_RECENT)
     broadcast(event('perf', sample))
@@ -413,6 +414,15 @@ createServer((request, response) => {
     const sound = from >= 0 && to >= from && PERF_STEPS.has(step) && (to - from) / 60_000 / step <= 2000
     if (!sound) return json(response, 400, { error: `from and to (milliseconds), step (minutes: ${[...PERF_STEPS].join(', ')}), at most 2000 buckets` })
     return json(response, 200, history.perfRange({ from, to, step }))
+  }
+
+  if (url.pathname === '/uptime') {
+    const to = Number(query.get('to') ?? Date.now())
+    const from = Number(query.get('from') ?? to - DAY_MS)
+    const step = Number(query.get('step') ?? 60)
+    const sound = from >= 0 && to >= from && PERF_STEPS.has(step) && (to - from) / 60_000 / step <= 20_000
+    if (!sound) return json(response, 400, { error: `from and to (milliseconds), step (minutes: ${[...PERF_STEPS].join(', ')}), at most 20000 buckets` })
+    return json(response, 200, history.uptime({ from, to, step }))
   }
 
   if (url.pathname !== '/events') return response.writeHead(404).end()

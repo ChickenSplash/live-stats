@@ -28,6 +28,15 @@ export function inFeed(type, key) {
   return !(type === 'minecraft:custom' && CLOCKS.has(key))
 }
 
+/**
+ * Whether a perf sample was taken with the game not ticking. Mods before live-stats 2.3.1 only
+ * said so for /tick freeze, not for waiting for players: an empty server ticking at nothing
+ * is that.
+ */
+export function pausedNow(sample) {
+  return sample.paused || (sample.players === 0 && sample.tps < 1)
+}
+
 export function openHistory(file) {
   const db = new DatabaseSync(file)
   db.exec(`
@@ -60,6 +69,9 @@ export function openHistory(file) {
       rss_sum REAL NOT NULL, rss_max INTEGER NOT NULL, gc_sum INTEGER NOT NULL,
       players_max INTEGER NOT NULL, chunks_sum REAL NOT NULL, entities_sum REAL NOT NULL
     ) WITHOUT ROWID;
+    -- Whether the server was up, a row per minute, kept for good (perf_minute goes after 90 days):
+    -- seconds of it running and paused; the rest of the minute it was off, or out of sight.
+    CREATE TABLE IF NOT EXISTS uptime_minute (minute INTEGER PRIMARY KEY, running INTEGER NOT NULL, paused INTEGER NOT NULL) WITHOUT ROWID;
     -- estimated_before: when the relay's own record begins, if backfill.mjs has filled in before it.
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
   `)
@@ -79,6 +91,7 @@ export function openHistory(file) {
   const putPerf = db.prepare(
     `INSERT OR REPLACE INTO perf_minute (minute, ${PERF_COLUMNS.join(', ')}) VALUES (?${', ?'.repeat(PERF_COLUMNS.length)})`,
   )
+  const putUptime = db.prepare('INSERT OR REPLACE INTO uptime_minute (minute, running, paused) VALUES (?, ?, ?)')
   const feedRow = 'SELECT a.id, p.uuid, p.name, a.type, a.stat, a.amount, a.at FROM activity a JOIN players p ON p.id = a.player_id'
 
   /** `${hour}\n${uuid}\n${type}\n${key}` → amount, waiting to be written. */
@@ -115,7 +128,10 @@ export function openHistory(file) {
       for (const row of changed.values()) putActivity.run(row.id, playerId(row.uuid), row.type, row.stat, row.amount, row.at)
       for (const hour of catchUps) addCatchUp.run(hour)
       for (const uuid of [...names.keys()]) playerId(uuid)
-      for (const [minute, totals] of perfMinutes) putPerf.run(minute, ...PERF_COLUMNS.map((column) => totals[column]))
+      for (const [minute, totals] of perfMinutes) {
+        putPerf.run(minute, ...PERF_COLUMNS.map((column) => totals[column]))
+        putUptime.run(minute, totals.ticking, totals.samples - totals.ticking)
+      }
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
@@ -199,7 +215,7 @@ export function openHistory(file) {
         t = db.prepare('SELECT * FROM perf_minute WHERE minute = ?').get(minute) ?? Object.fromEntries(PERF_COLUMNS.map((c) => [c, 0]))
         perfMinutes.set(minute, t)
       }
-      const ticking = !sample.paused
+      const ticking = !pausedNow(sample)
       t.samples++
       t.cpu_sum += sample.cpu
       t.cpu_max = Math.max(t.cpu_max, sample.cpu)
@@ -229,7 +245,7 @@ export function openHistory(file) {
       flush()
       const rows = db
         .prepare(
-          `SELECT (minute / :step) * :step AS minute, SUM(samples) AS samples, SUM(ticking) AS ticking,
+          `SELECT (minute / CAST(:step AS INTEGER)) * :step AS minute, SUM(samples) AS samples, SUM(ticking) AS ticking,
              SUM(tps_sum) / NULLIF(SUM(ticking), 0) AS tps, MIN(tps_min) AS tpsMin,
              SUM(mspt_sum) / NULLIF(SUM(ticking), 0) AS mspt, MAX(mspt_max) AS msptMax,
              SUM(cpu_sum) / SUM(samples) AS cpu, MAX(cpu_max) AS cpuMax,
@@ -238,11 +254,27 @@ export function openHistory(file) {
              SUM(gc_sum) * 1.0 / SUM(samples) AS gcMs, MAX(players_max) AS players,
              SUM(chunks_sum) / SUM(samples) AS chunks, SUM(entities_sum) / SUM(samples) AS entities
            FROM perf_minute WHERE minute BETWEEN :from AND :to
-           GROUP BY minute / :step ORDER BY minute`,
+           GROUP BY minute / CAST(:step AS INTEGER) ORDER BY minute`,
         )
         .all({ step, from: Math.floor(from / MINUTE), to: Math.floor(to / MINUTE) })
       const since = db.prepare('SELECT MIN(minute) AS minute FROM perf_minute').get().minute
       return { step, rows, since: since === null ? null : since * MINUTE }
+    },
+
+    /**
+     * Whether the server was running, paused or off between two times, in buckets of `step`
+     * minutes: [first minute, seconds running, seconds paused], buckets it was off throughout left out.
+     */
+    uptime({ from, to, step }) {
+      flush()
+      const rows = db
+        .prepare(
+          `SELECT (minute / CAST(:step AS INTEGER)) * :step AS minute, SUM(running) AS running, SUM(paused) AS paused
+           FROM uptime_minute WHERE minute BETWEEN :from AND :to GROUP BY minute / CAST(:step AS INTEGER) ORDER BY minute`,
+        )
+        .all({ step, from: Math.floor(from / MINUTE), to: Math.floor(to / MINUTE) })
+      const since = db.prepare('SELECT MIN(minute) AS minute FROM uptime_minute').get().minute
+      return { step, rows: rows.map((row) => [row.minute, row.running, row.paused]), since: since === null ? null : since * MINUTE }
     },
 
     prune(now = Date.now()) {

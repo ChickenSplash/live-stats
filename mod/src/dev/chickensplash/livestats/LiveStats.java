@@ -47,7 +47,7 @@ import org.slf4j.LoggerFactory;
  * what's said in chat, which the site can add to ({@link Chat}).
  */
 public final class LiveStats implements DedicatedServerModInitializer {
-    private static final Logger LOG = LoggerFactory.getLogger("live-stats");
+    static final Logger LOG = LoggerFactory.getLogger("live-stats");
     private static final int DEFAULT_PORT = 8101;
 
     private static final class Tracked {

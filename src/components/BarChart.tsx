@@ -10,7 +10,19 @@ export type Bar = {
   values: number[]
   /** Flagged below the axis: see the note under the chart. */
   marked?: boolean
+  /** Seconds of the bucket the server was running, paused and off, for the strip under the bar. */
+  uptime?: Uptime
 }
+export type Uptime = { running: number; paused: number; off: number }
+
+/** The server's states, in the order the strip and the key show them. */
+const STATES = [
+  { id: 'running', name: 'Running', className: 'fill-grass-dim', swatch: 'bg-grass-dim' },
+  { id: 'paused', name: 'Paused, nobody on', className: 'fill-gold/70', swatch: 'bg-gold/70' },
+  { id: 'off', name: 'Off', className: 'fill-edge-hi', swatch: 'bg-edge-hi' },
+] as const
+/** The strip's place under the floor, and its height. */
+const STRIP = { gap: 3, height: 6 }
 
 const HEIGHT = 280
 const MARGIN = { top: 12, right: 8, bottom: 34, left: 60 }
@@ -39,6 +51,7 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
   const band = plot.width / Math.max(1, bars.length)
   const bar = Math.max(1, band - (band > 8 ? 4 : 1))
   const pattern = useId()
+  const hatch = useId()
   const floor = MARGIN.top + plot.height
   const y = (n: number) => MARGIN.top + plot.height * (1 - n / top)
   const centre = (i: number) => MARGIN.left + band * (i + 0.5)
@@ -47,6 +60,7 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
   const at = (x: number) => Math.min(bars.length - 1, Math.max(0, Math.floor((x - MARGIN.left) / band)))
   const point = (event: React.PointerEvent<SVGSVGElement>) => setHover(at(event.clientX - event.currentTarget.getBoundingClientRect().left))
   const shown = hover !== null && bars[hover] ? bars[hover] : null
+  const hasUptime = bars.some((b) => b.uptime)
 
   return (
     <div ref={box} className="relative">
@@ -66,6 +80,10 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
             <pattern id={pattern} width={BLOCK} height={BLOCK} patternUnits="userSpaceOnUse" y={floor % BLOCK}>
               <rect width={BLOCK} height={CUT} className="fill-ground" />
             </pattern>
+            {/* Across a slot the server was mostly off for. */}
+            <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width={2} height={8} className="fill-edge" />
+            </pattern>
           </defs>
           {ticks.map((tick) => (
             <g key={tick}>
@@ -81,14 +99,17 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
             return (
               <g key={i}>
                 <rect x={left} y={MARGIN.top} width={bar} height={plot.height} className={hover === i ? 'fill-raised' : 'fill-ground'} />
+                {data.uptime && <Shade uptime={data.uptime} x={left} y={MARGIN.top} width={bar} height={plot.height} hatch={hatch} />}
                 {data.values.map((value, s) => {
                   const from = y(base)
                   base += value
                   return value > 0 && <rect key={series[s].id} x={left} y={y(base)} width={bar} height={Math.max(1, from - y(base))} fill={series[s].colour} />
                 })}
                 {base > 0 && <rect x={left} y={y(base)} width={bar} height={floor - y(base)} fill={`url(#${pattern})`} />}
+                {/* The whole band wide, so the strip runs on unbroken from bar to bar. */}
+                {data.uptime && <Strip uptime={data.uptime} x={centre(i) - band / 2} y={floor + STRIP.gap} width={band} />}
                 {i % every === 0 && (
-                  <text x={centre(i)} y={HEIGHT - MARGIN.bottom + 16} textAnchor="middle" className="fill-faint text-[11px]">
+                  <text x={centre(i)} y={HEIGHT - MARGIN.bottom + (hasUptime ? 20 : 16)} textAnchor="middle" className="fill-faint text-[11px]">
                     {data.label}
                   </text>
                 )}
@@ -121,6 +142,7 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
                 </p>
               ),
           )}
+          {shown.uptime && <UptimeLine uptime={shown.uptime} />}
           {series.length > 1 && (
             <p className="mt-1 border-t border-edge pt-1">
               <span className="num">{format(shown.values.reduce((sum, n) => sum + n, 0))}</span>{' '}
@@ -129,6 +151,69 @@ export function BarChart(props: { bars: Bar[]; series: Series[]; ticks: number[]
           )}
         </div>
       )}
+      {hasUptime && <UptimeKey />}
     </div>
+  )
+}
+
+const total = (u: Uptime) => u.running + u.paused + u.off
+
+/** Tints a slot the server was mostly paused for gold, and hatches one it was mostly off for. */
+function Shade({ uptime, x, y, width, height, hatch }: { uptime: Uptime; x: number; y: number; width: number; height: number; hatch: string }) {
+  const all = total(uptime)
+  if (all <= 0) return null
+  if (uptime.off / all > 0.5) return <rect x={x} y={y} width={width} height={height} fill={`url(#${hatch})`} />
+  if (uptime.paused / all > 0.5) return <rect x={x} y={y} width={width} height={height} className="fill-gold/[0.08]" />
+  return null
+}
+
+/** A thin bar under the slot, split in proportion to how long the server was in each state. */
+function Strip({ uptime, x, y, width }: { uptime: Uptime; x: number; y: number; width: number }) {
+  const all = total(uptime)
+  if (all <= 0) return null
+  let at = x
+  return STATES.map((state) => {
+    const part = (uptime[state.id] / all) * width
+    const left = at
+    at += part
+    return part > 0 && <rect key={state.id} x={left} y={y} width={part} height={STRIP.height} className={state.className} />
+  })
+}
+
+const minutes = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+/** 45 min, 3 h 20 min, 2 d 4 h. */
+function duration(seconds: number) {
+  const m = Math.round(seconds / 60)
+  if (m < 60) return `${minutes.format(m)} min`
+  const h = Math.floor(m / 60)
+  if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`
+  return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${Math.floor(h / 24)} d`
+}
+
+function UptimeLine({ uptime }: { uptime: Uptime }) {
+  const parts = STATES.filter((state) => Math.round(uptime[state.id] / 60) > 0)
+  if (parts.length === 0) return null
+  return (
+    <p className="mt-1 flex flex-col gap-0.5 border-t border-edge pt-1 text-xs text-dim">
+      {parts.map((state) => (
+        <span key={state.id} className="flex items-center gap-2">
+          <span className={`inline-block h-1.5 w-2.5 ${state.swatch}`} aria-hidden />
+          {state.name} <span className="num ml-auto pl-3 text-ink">{duration(uptime[state.id])}</span>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+function UptimeKey() {
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint" aria-label="The strip under the bars: the server's state">
+      {STATES.map((state) => (
+        <span key={state.id} className="flex items-center gap-1.5">
+          <span className={`inline-block h-1.5 w-3 ${state.swatch}`} aria-hidden />
+          {state.name}
+        </span>
+      ))}
+    </p>
   )
 }
