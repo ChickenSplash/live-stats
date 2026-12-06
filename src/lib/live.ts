@@ -14,6 +14,43 @@ export type Player = {
   inventory?: Inventory
 }
 
+/**
+ * A named mob, as the live-stats mod follows it (mod/…/Mobs.java). id is the first UUID it was
+ * seen with: converting (villager to witch) or a trip in a bucket gives it a new uuid, not a new id.
+ * stats are laid out like a player's, with the game's own ids, plus live-stats:time_active (ticks).
+ */
+export type NamedMob = {
+  id: string
+  uuid: string
+  name: string
+  /** False once its name was taken away: kept, but not shown. */
+  named: boolean
+  names: { name: string; at: number }[]
+  /** Entity id, e.g. "minecraft:villager"; types is every kind it has been. */
+  type: string
+  types: { type: string; at: number }[]
+  /** When it was first seen and last unloaded, in milliseconds since 1970. */
+  first: number
+  seen: number
+  /** In a loaded chunk right now. */
+  loaded: boolean
+  /** Scooped up and in a bucket. */
+  bucket: boolean
+  /** Left the world without dying (despawned, removed in peaceful). */
+  gone: boolean
+  death?: { at: number; message: string; by?: { type: string; name?: string } }
+  owner?: { uuid: string; name?: string }
+  dim?: string
+  pos?: [number, number, number]
+  health: number
+  maxHealth: number
+  baby: boolean
+  /** Villagers: "minecraft:librarian" and level 1 to 5. */
+  profession?: string
+  tier?: number
+  stats: Record<string, Counts>
+}
+
 /** A run of tooltip text in one style: the game's own colours. */
 export type TooltipRun = { text: string; colour?: string; italic?: boolean }
 
@@ -93,6 +130,8 @@ export type Live = {
   updated: number
   /** Everyone who has ever played. */
   players: Player[]
+  /** Every named mob there has been, dead ones included. */
+  mobs: NamedMob[]
   /** The latest of the feed, newest first. */
   activity: Activity[]
   /** The chat since the page opened, and a little before: oldest first. */
@@ -142,6 +181,18 @@ function mergeInventory(inventory: Inventory | undefined, changes: Omit<Inventor
   return { ...inventory, ...changes, slots }
 }
 
+/** A mob with changes folded in: fields replaced (null removes one), statistics merged. */
+function mergeMob(mob: NamedMob | undefined, changes: Partial<Record<keyof NamedMob, unknown>>) {
+  const next: Record<string, unknown> = { ...mob }
+  for (const [key, value] of Object.entries(changes)) {
+    if (key === 'stats') continue
+    if (value === null) delete next[key]
+    else next[key] = value
+  }
+  next.stats = merge(mob?.stats ?? {}, (changes.stats as Player['stats'] | undefined) ?? {})
+  return next as NamedMob
+}
+
 function merge(stats: Player['stats'], changes: Player['stats']) {
   const next = { ...stats }
   for (const [type, counts] of Object.entries(changes)) next[type] = { ...next[type], ...counts }
@@ -162,7 +213,7 @@ function connect() {
     stream.addEventListener(name, (event) => {
       const data = JSON.parse(event.data) as T
       // Only a snapshot can start things off.
-      const live = feed.live ?? (name === 'snapshot' ? { online: false, updated: 0, players: [], activity: [], chat: [] } : undefined)
+      const live = feed.live ?? (name === 'snapshot' ? { online: false, updated: 0, players: [], mobs: [], activity: [], chat: [] } : undefined)
       if (!live) return
       streamed = true
       set({ failed: false, live: { ...live, ...apply(data, live) } })
@@ -172,12 +223,12 @@ function connect() {
     players.map((player) => (player.uuid === uuid ? { ...player, ...to } : player))
 
   // A snapshot after a reconnect keeps the chat already here: the lines in between would be missing otherwise.
-  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'> & { perf?: PerfSample[]; chat?: ChatLine[] }>(
+  on<Pick<Live, 'online' | 'updated' | 'players' | 'activity'> & { perf?: PerfSample[]; chat?: ChatLine[]; mobs?: NamedMob[] }>(
     'snapshot',
-    ({ perf, chat = [], ...data }, live) => {
+    ({ perf, chat = [], mobs = [], ...data }, live) => {
       setPerf(perf ?? [])
       const newest = live.chat.at(-1)?.id ?? 0
-      return { ...data, chat: [...live.chat, ...chat.filter((line) => line.id > newest)].slice(-CHAT_KEPT) }
+      return { ...data, mobs, chat: [...live.chat, ...chat.filter((line) => line.id > newest)].slice(-CHAT_KEPT) }
     },
   )
   on<Player>('join', (player, live) => ({
@@ -200,6 +251,12 @@ function connect() {
       player.uuid === uuid ? { ...player, inventory: mergeInventory(player.inventory, inventory) } : player,
     ),
   }))
+  // Each second's changes to named mobs, a whole one when it's new.
+  on<{ mobs: Record<string, Partial<Record<keyof NamedMob, unknown>>> }>('mobs', (data, live) => {
+    const byId = new Map(live.mobs.map((mob) => [mob.id, mob]))
+    for (const [id, changes] of Object.entries(data.mobs)) byId.set(id, mergeMob(byId.get(id), changes))
+    return { mobs: [...byId.values()] }
+  })
   // A new row, or one that has just grown, goes on top.
   on<Activity>('activity', (row, live) => ({
     activity: [row, ...live.activity.filter((a) => a.id !== row.id)].slice(0, KEPT),
@@ -212,6 +269,7 @@ function connect() {
       online: false,
       updated,
       players: live.players.map((player) => (player.online ? { ...player, online: false, seen: updated } : player)),
+      mobs: live.mobs.map((mob) => (mob.loaded ? { ...mob, loaded: false, seen: updated } : mob)),
     }
   })
 

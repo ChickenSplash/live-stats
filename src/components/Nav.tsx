@@ -3,11 +3,13 @@ import { NavLink } from 'react-router'
 import { ItemGlyph } from './ItemGlyph'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
+import { SoundToggle } from './SoundToggle'
 
 /** Each page and the item it's shown with, from the game's own icons (stand-ins after the first). */
 const NAV = [
   { to: '/', label: 'Overview', end: true, icon: ['spyglass'] },
   { to: '/players', label: 'Players', end: false, icon: ['player_head', 'name_tag'] },
+  { to: '/mobs', label: 'Mobs', end: false, icon: ['name_tag'] },
   { to: '/leaderboards', label: 'Leaderboards', end: false, icon: ['diamond'] },
   { to: '/activity', label: 'Activity', end: false, icon: ['writable_book'] },
   { to: '/chat', label: 'Chat', end: false, icon: ['oak_sign'] },
@@ -63,6 +65,7 @@ function SidebarBody({ close }: { close?: () => void }) {
       <div className="mt-auto flex flex-col gap-2 border-t-2 border-edge pt-4">
         <LiveBadge />
         <CopyAddress className="justify-between" />
+        <SoundToggle />
       </div>
     </div>
   )

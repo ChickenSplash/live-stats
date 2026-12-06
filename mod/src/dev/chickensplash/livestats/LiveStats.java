@@ -44,7 +44,8 @@ import org.slf4j.LoggerFactory;
  * streams them to whoever is listening. Everyone online counts, spectators included. What each
  * carries goes the same way ({@link Inventories}), read from their saved data for those who are
  * off. Alongside, once a second, how the server is coping ({@link Perf}), and as it happens,
- * what's said in chat, which the site can add to ({@link Chat}).
+ * what's said in chat, which the site can add to ({@link Chat}), and the statistics of named
+ * mobs ({@link Mobs}).
  */
 public final class LiveStats implements DedicatedServerModInitializer {
     static final Logger LOG = LoggerFactory.getLogger("live-stats");
@@ -78,8 +79,15 @@ public final class LiveStats implements DedicatedServerModInitializer {
 
     @Override
     public void onInitializeServer() {
+        // Mob statistics start before the worlds load, so every named mob loading is seen.
+        Mobs.register();
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> Mobs.start(server, this::nameOf));
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
+        ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> Mobs.saveNow());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            stop();
+            Mobs.stop();
+        });
         chat.register();
         // The last moment a player's counters can be read: after this they're only on disk.
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -94,6 +102,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
 
     private void start(MinecraftServer server) {
         loadSaved(server);
+        if (Mobs.active != null) Mobs.active.sweep(server);
         chat.start(server);
         int port = port();
         try {
@@ -255,6 +264,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             left.addProperty("seen", player.seen);
             events.add(Hub.event("leave", left.toString()));
         });
+        if (Mobs.active != null) Mobs.active.publish(events);
         if (!events.isEmpty()) hub.publish(events);
         perf.countWorld();
     }
@@ -326,6 +336,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         players.forEach((uuid, player) -> list.add(json(uuid, player)));
         JsonObject snapshot = new JsonObject();
         snapshot.add("players", list);
+        snapshot.add("mobs", Mobs.active == null ? new JsonArray() : Mobs.active.snapshot());
         return snapshot.toString();
     }
 

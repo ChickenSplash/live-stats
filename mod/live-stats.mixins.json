@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.chickensplash.livestats.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "BucketableMixin",
+    "CubeMobMixin",
+    "EntityMixin",
+    "LivingEntityMixin",
+    "MagmaCubeMixin",
+    "MobMixin",
+    "PlayerMixin",
+    "ServerPlayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

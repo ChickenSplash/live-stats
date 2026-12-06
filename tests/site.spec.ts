@@ -42,11 +42,21 @@ function stream(
     perf = [] as object[],
     events = [] as [string, object][],
     chat = [] as object[],
-  }: { online?: boolean; activity?: Row[]; update?: object; then?: Row; perf?: object[]; events?: [string, object][]; chat?: object[] } = {},
+    mobs = [] as object[],
+  }: {
+    online?: boolean
+    activity?: Row[]
+    update?: object
+    then?: Row
+    perf?: object[]
+    events?: [string, object][]
+    chat?: object[]
+    mobs?: object[]
+  } = {},
 ) {
   const event = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
   const body =
-    event('snapshot', { online, updated: Date.now(), players, activity, perf, chat }) +
+    event('snapshot', { online, updated: Date.now(), players, mobs, activity, perf, chat }) +
     (update ? event('update', { players: update }) : '') +
     (then ? event('activity', then) : '') +
     events.map(([name, data]) => event(name, data)).join('')
@@ -589,4 +599,89 @@ test('while the server is offline the chat is read-only', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Message' })).toBeDisabled()
   await expect(page.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', /offline/)
   await expect(page.getByText('anyone up for the nether?')).toBeVisible()
+})
+
+// Named mobs: the live-stats mod follows them as it does players.
+function namedMob(n: number, name: string, type: string, changes: object = {}) {
+  const id = `10000000-0000-0000-0000-00000000000${n}`
+  return {
+    id, uuid: id, name, named: true, names: [{ name, at: Date.now() - 86_400_000 }], type, types: [{ type, at: Date.now() - 86_400_000 }],
+    first: Date.now() - 86_400_000, seen: Date.now() - 3_600_000, loaded: false, bucket: false, gone: false,
+    dim: 'minecraft:overworld', pos: [10, 64, -20], health: 20, maxHealth: 20, baby: false,
+    stats: { 'minecraft:custom': { 'live-stats:time_active': hours(2), 'minecraft:walk_one_cm': 123_400, 'minecraft:jump': 7 } },
+    ...changes,
+  }
+}
+const bob = namedMob(1, 'Bob', 'minecraft:villager', {
+  loaded: true, profession: 'minecraft:librarian', tier: 2,
+  types: [{ type: 'minecraft:zombie_villager', at: 1 }, { type: 'minecraft:villager', at: 2 }],
+})
+const polly = namedMob(2, 'Polly', 'minecraft:parrot', {
+  death: { at: Date.now() - 600_000, message: 'Polly was slain by Zombie', by: { type: 'minecraft:zombie' } },
+  stats: { 'minecraft:custom': { 'minecraft:deaths': 1 }, 'minecraft:killed_by': { 'minecraft:zombie': 1 } },
+})
+const kevin = namedMob(3, 'Kevin', 'minecraft:villager')
+
+test('named mobs go by kind, then a kind lists its mobs, then a mob has its page', async ({ page }) => {
+  const errors = watchErrors(page)
+  await serve(page, stream([steve], { mobs: [bob, polly, kevin] }))
+  await page.goto('/')
+  await go(page, 'Mobs')
+  await expect(page.getByRole('heading', { name: 'Mobs', level: 1 })).toBeVisible()
+  const villagers = page.getByRole('link', { name: /Villager/ })
+  await expect(villagers).toContainText('Bob, Kevin')
+  await villagers.click()
+  await expect(page).toHaveURL(/\/mobs\/villager$/)
+  // The active one first.
+  await expect(page.getByRole('main').getByRole('link').nth(1)).toContainText('Bob')
+  await page.getByRole('link', { name: /Bob/ }).click()
+  await expect(page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
+  await expect(page.getByText('Apprentice Librarian')).toBeVisible()
+  await expect(page.getByText('Zombie Villager → Villager')).toBeVisible()
+  await expect(page.getByText('1.2 km').first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('a dead mob says how it died, and its statistics follow the stream', async ({ page }) => {
+  await serve(page, stream([steve], { mobs: [bob, polly], events: [['mobs', { mobs: { [bob.id]: { stats: { 'minecraft:custom': { 'minecraft:jump': 50 } } } } }]] }))
+  await page.goto(`/mobs/parrot/${polly.id}`)
+  await expect(page.getByText('Polly was slain by Zombie')).toBeVisible()
+  await page.getByRole('link', { name: 'Killed by' }).click()
+  await expect(page.getByText('Zombie', { exact: true })).toBeVisible()
+  await page.goto(`/mobs/villager/${bob.id}`)
+  await expect(page.getByText('50', { exact: true }).first()).toBeVisible()
+})
+
+test('with no named mobs the page says how to get some', async ({ page }) => {
+  await serve(page, stream([steve]))
+  await page.goto('/mobs')
+  await expect(page.getByText('No named mobs yet')).toBeVisible()
+})
+
+test('a click plays the game\'s click sound, unless turned off', async ({ page }) => {
+  await page.addInitScript(() => {
+    const played: number[] = []
+    ;(window as unknown as { played: number[] }).played = played
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      played.push(Date.now())
+      return start.apply(this, args)
+    }
+  })
+  await serve(page, stream([steve, alex]))
+  await page.goto('/players')
+  const played = () => page.evaluate(() => (window as unknown as { played: number[] }).played.length)
+  await page.getByRole('link', { name: /Alex/ }).click()
+  await expect.poll(played).toBe(1)
+  // On a phone the toggle is in the menu.
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  if (await menu.isVisible()) await menu.click()
+  const toggle = page.getByRole('button', { name: /Click sounds/ }).filter({ visible: true })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  const before = await played()
+  await toggle.click()
+  await page.waitForTimeout(300)
+  // Turning it back on is silent; the next click isn't.
+  expect(await played()).toBe(before)
 })

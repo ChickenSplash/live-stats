@@ -85,6 +85,9 @@ What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
   tells them apart by size). The assets are rebuilt when the jar, the export or this script
   changes.
 - `skins/<uuid>.png`: skins from Mojang's session server, refreshed once a day
+- `sounds/click.ogg`: the game's button click (`random/click.ogg`), with `--assets` (the
+  launcher's assets folder: sounds aren't in the jar). The page plays it on every click that does
+  something (`src/lib/click.ts`), unless the visitor turns it off in the sidebar.
 
 Mojang's assets stay out of the repo (`dev/data` is ignored).
 
@@ -92,6 +95,7 @@ Mojang's assets stay out of the repo (`dev/data` is ignored).
 npm run collect -- --server ~/Games/EEG-Season-8/data \
   --jar ~/.local/share/PrismLauncher/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar \
   --rendered ~/.local/share/PrismLauncher/instances/26.3\ Fabric/minecraft/icon-export \
+  --assets ~/.local/share/PrismLauncher/assets \
   --out dev/data
 ```
 
@@ -129,6 +133,10 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
   "web" tag; the server's own are dimmed, in the game's colours and the pixel font of the names. Below it, how to sign in, or
   for a signed-in player the box to write in (read-only while the server is off).
 - **Players** (`/players`): everyone who has played, most played first, with a search
+- **Mobs** (`/mobs`): every kind of mob someone has named, most named first, then
+  `/mobs/<kind>` (that kind's named mobs, the active ones first) and `/mobs/<kind>/<id>` (one
+  mob, laid out like a player's statistics: headline tiles, where it is, its names and the kinds
+  it has been, how it died, and its statistics by category). See [Named mobs](#named-mobs).
 - **Leaderboards** (`/leaderboards/:category?stat=<id>`): one tab per section of the in-game
   Statistics screen; item and mob sections also have an "everything" board
 - **Player** (`/players/:name?view=inventory|stats&tab=<category>`): headline numbers with the
@@ -212,7 +220,8 @@ player's counters with what it last sent, and streams the differences over HTTP 
 (`LIVE_STATS_PORT` to change it):
 
 - `GET /events`: Server-Sent Events. `snapshot` (every player: name, whether they're on, when
-  they were last seen, all their statistics), then `join` (that player's statistics afresh),
+  they were last seen, all their statistics; and every named mob), then `mobs` once a second
+  (see [Named mobs](#named-mobs)), `join` (that player's statistics afresh),
   `update` (only the numbers that changed), `inventory` (that player's changed slots, an emptied
   one as null, with health, food and level: see `Inventories.java` for the shape; the whole
   inventory comes with `join` and the snapshot, read from the saved player files for those who
@@ -243,6 +252,36 @@ LIVE_STATS_URL=http://host.docker.internal:8111 LIVE_STATS_SECRET=test-secret \
   docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
 docker exec live-stats-test rcon-cli -- 'execute as Bot run web'   # a test server logs /web's link, as Bot can't click it
 ```
+
+## Named mobs
+
+The game keeps statistics for players only. The mod keeps them for every living thing with a
+custom name too (`Mobs.java`), in the same layout and worked out the same way, through mixins
+on the game's own code (`mod/src/.../mixin/`, the mod's first):
+
+- **Which mobs:** noticed when they come into the world (`ServerEntityEvents.ENTITY_LOAD`: a
+  chunk loading, a spawn) or are named while in it (`Entity.setCustomName`). Only a mob in a
+  ticking chunk moves, so nothing else needs following. At most 2000.
+- **Movement:** `Entity.move` (everything it does itself and every push; teleports don't go that
+  way) sorted as `ServerPlayer.checkMovementStatistics` sorts a player's, and `rideTick` as
+  `checkRidingStatistics`. One difference: flyers' flying counts below the 25 cm a move the game
+  needs for a player. Jumps (`jumpFromGround`, slimes and magma cubes their own), falls of two
+  blocks or more, damage taken and dealt (health actually lost), kills and deaths, plus
+  `live-stats:time_active` (ticks in a ticking chunk).
+- **Who it is:** its first UUID is its id. Converting (villager to witch or zombie villager,
+  tadpole to frog: `Mob.convertTo`) makes a new entity with a new UUID, and so does a fish or
+  axolotl let out of a bucket (the bucket carries `live_stats_id`); both keep their record. A
+  slime's children are new mobs. A dead mob stays, with how it died; one gone without dying
+  (despawned, peaceful) is marked as gone.
+- Kept in `<world>/live-stats/mobs.json` (saved every minute while anything changes, with the
+  world, and on stopping), so it goes with the world and its backups. Streamed as `mobs` in the
+  snapshot and a `mobs` event a second with only what changed (`null` removes a field); the
+  relay keeps the latest in its state file. Not in `history.db`: there are no graphs of them.
+
+Every hook does nothing for an entity that isn't a named mob but read one field. A failure turns
+mob statistics off rather than the game; a mixin that no longer fits the game stops the server
+at start (`defaultRequire: 1`), which is what the test server is for. The test server has
+Lithium because the real one does, and it changes how entities move.
 
 ## History from before recording began
 

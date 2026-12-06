@@ -6,6 +6,7 @@ import { Notice } from './components/Section'
 import { useStats } from './lib/data'
 import { Leaderboards } from './pages/Leaderboards'
 import { MapPage } from './pages/MapPage'
+import { MobPage, MobTypePage, MobsPage } from './pages/MobsPage'
 import { NotFound } from './pages/NotFound'
 import { PerformancePage } from './pages/PerformancePage'
 import { Overview } from './pages/Overview'
@@ -26,6 +27,9 @@ export default function App() {
         <Route path="/activity" element={<ActivityPage stats={stats} />} />
         <Route path="/players" element={<Players stats={stats} />} />
         <Route path="/players/:name" element={<PlayerPage stats={stats} />} />
+        <Route path="/mobs" element={<MobsPage stats={stats} />} />
+        <Route path="/mobs/:type" element={<MobTypePage stats={stats} />} />
+        <Route path="/mobs/:type/:id" element={<MobPage stats={stats} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     )

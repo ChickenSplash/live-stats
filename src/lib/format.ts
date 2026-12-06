@@ -9,6 +9,8 @@ const TICKS = new Set([
   'minecraft:time_since_death',
   'minecraft:time_since_rest',
   'minecraft:sneak_time',
+  // A named mob's time in a ticking chunk (live-stats).
+  'live-stats:time_active',
 ])
 
 export function formatCount(n: number) {

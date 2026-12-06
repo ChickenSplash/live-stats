@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "name": "Live Stats",
-  "description": "Streams every player's statistics over HTTP (Server-Sent Events), live for those online, how the server is coping and the chat (both ways, with /web), for the EEG stats site.",
+  "description": "Streams every player's statistics over HTTP (Server-Sent Events), live for those online, how the server is coping and the chat (both ways, with /web), and named mobs' statistics, for the EEG stats site.",
   "license": "MIT",
   "environment": "server",
+  "mixins": ["live-stats.mixins.json"],
   "entrypoints": {
     "server": ["dev.chickensplash.livestats.LiveStats"]
   },

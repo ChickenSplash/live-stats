@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import App from './App'
 import './index.css'
+import { listenForClicks } from './lib/click'
 
 const queryClient = new QueryClient()
+listenForClicks()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { categories, type Category, type Kind } from './categories'
 import { byUnitThenValue } from './format'
-import { useFeed, type Live, type Player } from './live'
+import { useFeed, type Live, type NamedMob, type Player } from './live'
 
-export type { Player }
+export type { NamedMob, Player }
 
 /** What scripts/collect.mjs writes to /data/assets.json: the game's names, and what has an icon. */
 type Assets = {
@@ -20,6 +20,8 @@ export type Stats = {
   updated: Date
   /** Most played first. */
   players: Player[]
+  /** Named mobs, dead ones included; not those whose name was taken away. */
+  mobs: NamedMob[]
   label: (kind: Kind, id: string) => string
   icon: (kind: Kind, id: string) => string | undefined
 }
@@ -103,6 +105,7 @@ function prepare(live: Live, assets: Assets | undefined): Stats {
     online: live.online,
     updated: new Date(live.updated),
     players: [...live.players].sort(byPlayTime),
+    mobs: live.mobs.filter((mob) => mob.named),
     label: (kind, id) => assets?.labels[kind]?.[id] ?? humanise(id),
     icon: (kind, id) => {
       if (kind === 'stat' || !icons[kind].has(id)) return undefined

@@ -3,6 +3,7 @@
 //   assets.json       the game's name for every statistic, item, block and mob, and which have an icon
 //   icons/<kind>/...  item, block and spawn egg icons
 //   skins/<uuid>.png  player skins from Mojang, refreshed once a day
+//   sounds/click.ogg  the game's button click, which the site plays on a click (with --assets)
 //
 // The statistics come from the live-stats mod (mod/) through the relay (relay/), not from here.
 // Names and icons come from the Minecraft client jar on this PC, so none of Mojang's assets
@@ -15,7 +16,11 @@
 //   node scripts/collect.mjs --server ~/Games/EEG-Season-8/data \
 //     --jar ~/.local/share/PrismLauncher/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar \
 //     --rendered ~/.local/share/PrismLauncher/instances/26.3\ Fabric/minecraft/icon-export \
+//     --assets ~/.local/share/PrismLauncher/assets \
 //     --out dev/data
+//
+// Sounds aren't in the jar: they're in the launcher's assets folder, under hashed names that
+// an index of the game's version lists. The newest index that has the click is used.
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -29,11 +34,12 @@ const { values: args } = parseArgs({
     server: { type: 'string' },
     jar: { type: 'string' },
     rendered: { type: 'string' },
+    assets: { type: 'string' },
     out: { type: 'string', default: 'dev/data' },
   },
 })
 if (!args.server || !args.jar) {
-  console.error('Usage: collect.mjs --server <server data dir> --jar <client jar> [--rendered <icon export>] [--out <dir>]')
+  console.error('Usage: collect.mjs --server <server data dir> --jar <client jar> [--rendered <icon export>] [--assets <launcher assets>] [--out <dir>]')
   process.exit(2)
 }
 
@@ -256,9 +262,35 @@ async function fetchSkin(uuid, out) {
   }
 }
 
+/** A sound from the launcher's assets, by its name in the newest index that lists it; copied only when it differs. */
+async function copySound(assets, name, to) {
+  try {
+    const indexes = join(assets, 'indexes')
+    const files = await Promise.all(
+      (await readdir(indexes)).filter((f) => f.endsWith('.json')).map(async (f) => ({ f, at: (await stat(join(indexes, f))).mtimeMs })),
+    )
+    for (const { f } of files.sort((a, b) => b.at - a.at)) {
+      const hash = JSON.parse(await readFile(join(indexes, f), 'utf8')).objects?.[name]?.hash
+      if (!hash) continue
+      const from = join(assets, 'objects', hash.slice(0, 2), hash)
+      const had = await readFile(to).catch(() => null)
+      if (had && createHash('sha1').update(had).digest('hex') === hash) return
+      await mkdir(join(to, '..'), { recursive: true })
+      await copyFile(from, `${to}.tmp`)
+      await rename(`${to}.tmp`, to)
+      console.log(`${name} → ${to}`)
+      return
+    }
+    console.warn(`No ${name} in ${indexes}`)
+  } catch (error) {
+    console.warn(`No ${name}: ${error.message}`)
+  }
+}
+
 const out = args.out
 await mkdir(out, { recursive: true })
 for (const uuid of await playerIds(args.server)) await fetchSkin(uuid, out)
+if (args.assets) await copySound(args.assets, 'minecraft/sounds/random/click.ogg', join(out, 'sounds', 'click.ogg'))
 // What this folder held before the statistics moved to the mod.
 await rm(join(out, 'stats.json'), { force: true })
 

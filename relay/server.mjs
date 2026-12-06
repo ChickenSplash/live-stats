@@ -5,7 +5,8 @@
 // the saved state with everyone offline. It also records what changed when (history.mjs), for
 // the activity feed and the graphs, and passes on how the server is coping (perf), keeping a
 // minute-by-minute record of that too. And it carries the chat (chat.mjs): it keeps what's
-// said in game, and passes on what players signed in on the site write.
+// said in game, and passes on what players signed in on the site write. Named mobs' statistics
+// (mobs) are kept and passed on the same way as players'.
 //
 //   LIVE_STATS_URL     the mod, e.g. http://192.168.1.37:8101
 //   LIVE_STATS_SECRET  the mod's secret (its config/live-stats.secret), for writing to the chat;
@@ -13,7 +14,7 @@
 //   STATE_FILE         where to keep the state between restarts; the history and chat go beside it
 //   PORT               to listen on
 //
-//   GET /events     the stream: snapshot, then join, leave, update, inventory, activity, perf, chat, offline
+//   GET /events     the stream: snapshot, then join, leave, update, inventory, mobs, activity, perf, chat, offline
 //   GET /history    ?type=&key=&from=&to= → hourly gains per player (key left out: the whole type)
 //   GET /activity   ?before=&limit=&player= → older feed rows
 //   GET /perf       ?from=&to=&step= → how the server coped, in buckets of step minutes
@@ -61,6 +62,8 @@ const CHAT_REFILL_MS = 1500
 
 /** uuid → { uuid, name, online, seen, stats, inventory } */
 let players = new Map()
+/** id → a named mob, as the mod sends it (mod/…/Mobs.java): its first UUID is its id. */
+let mobs = new Map()
 /** Whether the Minecraft server is up, which is to say whether the mod's stream is open. */
 let online = false
 /** When the mod was last heard from, in milliseconds since 1970. */
@@ -74,7 +77,7 @@ const chat = openChat(join(dirname(STATE_FILE), 'chat.db'))
 
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
 const snapshot = () =>
-  event('snapshot', { online, updated, players: [...players.values()], activity: history.recent(), perf, chat: chat.recent() })
+  event('snapshot', { online, updated, players: [...players.values()], mobs: [...mobs.values()], activity: history.recent(), perf, chat: chat.recent() })
 
 function broadcast(text) {
   for (const response of listeners) {
@@ -138,6 +141,8 @@ function apply(name, data) {
     }
     if (gained && gap > GAP_MS) history.caughtUp(at)
     players = new Map(data.players.map((player) => [player.uuid, player]))
+    // Older mods send none: keep what was known rather than forget every mob.
+    if (data.mobs) mobs = new Map(data.mobs.map((mob) => [mob.id, mob]))
     online = true
     broadcast(snapshot())
     return
@@ -158,6 +163,8 @@ function apply(name, data) {
     const player = players.get(data.uuid)
     if (!player) return
     player.inventory = mergeInventory(player.inventory, data.inventory)
+  } else if (name === 'mobs') {
+    for (const [id, changes] of Object.entries(data.mobs)) mobs.set(id, mergeMob(mobs.get(id), changes))
   } else if (name === 'update') {
     for (const [uuid, changes] of Object.entries(data.players)) {
       const player = players.get(uuid)
@@ -169,6 +176,20 @@ function apply(name, data) {
     return
   }
   broadcast(event(name, data) + rows.map((row) => event('activity', row)).join(''))
+}
+
+/** A mob with changes folded in: fields replaced (null removes one), statistics merged. */
+function mergeMob(mob, changes) {
+  const next = { ...mob }
+  for (const [key, value] of Object.entries(changes)) {
+    if (key === 'stats') continue
+    if (value === null) delete next[key]
+    else next[key] = value
+  }
+  const stats = { ...mob?.stats }
+  for (const [type, counts] of Object.entries(changes.stats ?? {})) stats[type] = { ...stats[type], ...counts }
+  next.stats = stats
+  return next
 }
 
 /** An inventory with changes folded in: slots set to null were emptied. */
@@ -188,6 +209,9 @@ function wentOffline(reason) {
   perf = []
   for (const player of players.values()) {
     if (player.online) Object.assign(player, { online: false, seen: updated })
+  }
+  for (const mob of mobs.values()) {
+    if (mob.loaded) Object.assign(mob, { loaded: false, seen: updated })
   }
   broadcast(event('offline', { updated }))
   save()
@@ -243,7 +267,7 @@ async function save() {
   dirty = false
   try {
     // Written beside and renamed over, so a crash can't leave half a file.
-    await writeFile(`${STATE_FILE}.tmp`, JSON.stringify({ updated, players: [...players.values()] }))
+    await writeFile(`${STATE_FILE}.tmp`, JSON.stringify({ updated, players: [...players.values()], mobs: [...mobs.values()] }))
     await rename(`${STATE_FILE}.tmp`, STATE_FILE)
   } catch (error) {
     dirty = true
@@ -255,7 +279,8 @@ try {
   const saved = JSON.parse(await readFile(STATE_FILE, 'utf8'))
   updated = saved.updated
   players = new Map(saved.players.map((player) => [player.uuid, { ...player, online: false }]))
-  console.log(`Loaded ${players.size} players from ${STATE_FILE}`)
+  mobs = new Map((saved.mobs ?? []).map((mob) => [mob.id, { ...mob, loaded: false }]))
+  console.log(`Loaded ${players.size} players and ${mobs.size} named mobs from ${STATE_FILE}`)
 } catch {
   console.log(`No saved state at ${STATE_FILE}, starting empty`)
 }
