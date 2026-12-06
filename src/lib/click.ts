@@ -8,7 +8,8 @@ import { useSyncExternalStore } from 'react'
  */
 
 const KEY = 'sounds'
-const VOLUME = 0.5
+// Subtle: well under the game's own level, so it doesn't startle anyone.
+const VOLUME = 0.15
 const PRESSABLE = 'a[href], button:not(:disabled), [role="option"], [role="tab"], summary, select'
 
 let context: AudioContext | undefined
