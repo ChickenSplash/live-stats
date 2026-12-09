@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /*
  * The game's button click (ui.button.click, random/click.ogg), on every click that does
  * something: links, buttons, tabs, options. The sound is copied from the game by
- * scripts/collect.mjs, like the icons, and played through Web Audio so it starts at once. Off
+ * the live-stats mod with the icon export, and played through Web Audio so it starts at once. Off
  * for a visitor who turns it off (kept in this browser), and quietly missing if the file is.
  */
 

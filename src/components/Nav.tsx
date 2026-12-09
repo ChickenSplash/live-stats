@@ -4,6 +4,8 @@ import { ItemGlyph } from './ItemGlyph'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
 import { SoundToggle } from './SoundToggle'
+import { useMe } from '../lib/chat'
+import { useSite } from '../lib/site'
 
 /** Each page and the item it's shown with, from the game's own icons (stand-ins after the first). */
 const NAV = [
@@ -17,17 +19,20 @@ const NAV = [
   { to: '/map', label: 'Map', end: false, icon: ['filled_map'] },
 ]
 
+const SETTINGS = { to: '/settings', label: 'Settings', end: false, icon: ['comparator'] }
+
 /** Wide enough for the sidebar to stay put beside the page: Tailwind's lg. */
 const WIDE = '(min-width: 64rem)'
 
-/** The site's name and season, linking home. */
+/** The site's name and tagline, linking home. */
 export function Brand({ onClick }: { onClick?: () => void }) {
+  const site = useSite().data
   return (
     <NavLink to="/" className="flex items-center gap-3" onClick={onClick}>
       <img src="/favicon.svg" alt="" className="pixelated size-9 border-2 border-edge" />
       <span className="leading-none">
-        <span className="pixel block text-2xl font-bold">EEG</span>
-        <span className="text-xs tracking-wide whitespace-nowrap text-dim uppercase">Season 8 · Survival</span>
+        <span className="pixel block min-h-6 text-2xl font-bold">{site?.name}</span>
+        {site?.tagline && <span className="text-xs tracking-wide whitespace-nowrap text-dim uppercase">{site.tagline}</span>}
       </span>
     </NavLink>
   )
@@ -39,6 +44,10 @@ export function Brand({ onClick }: { onClick?: () => void }) {
  * when it's the pop-out, which choosing a page or the ✕ shuts.
  */
 function SidebarBody({ close }: { close?: () => void }) {
+  const site = useSite().data
+  const admin = useMe().data?.admin
+  // The Map tab only with a BlueMap to show; Settings only for operators.
+  const pages = [...NAV.filter((item) => item.to !== '/map' || site?.map), ...(admin ? [SETTINGS] : [])]
   return (
     <div className="flex h-full flex-col gap-5 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -55,7 +64,7 @@ function SidebarBody({ close }: { close?: () => void }) {
         )}
       </div>
       <nav aria-label="Main" className="flex flex-col gap-1.5 border-t-2 border-edge pt-4">
-        {NAV.map((item) => (
+        {pages.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={close} className="tab flex items-center gap-2.5 py-2">
             <ItemGlyph items={item.icon} />
             {item.label}

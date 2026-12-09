@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // The statistics all arrive on one stream, which every test stands in for with made-up players.
-// Names and icons are whatever dev/data holds (npm run collect).
+// Names and icons are whatever the site being tested has (the mod's config/live-stats, or dev/data).
 
 type Stats = Record<string, Record<string, number>>
 
@@ -64,6 +64,17 @@ function stream(
 }
 
 const serve = (page: Page, response: object) => page.route('/live/events', (route) => route.fulfill(response))
+
+/** What the site calls itself, as the server's settings say (GET /api/site). */
+const SITE = {
+  name: 'EEG', tagline: 'Season 8 · Survival', kicker: 'Survival server', heading: 'EEG Season 8',
+  address: 'eeg.example.org', description: 'Player statistics', url: 'https://eeg.example.org', map: true, mirror: false,
+}
+const serveSite = (page: Page, changes: object = {}) => page.route('/api/site', (route) => route.fulfill({ json: { ...SITE, ...changes } }))
+
+test.beforeEach(async ({ page }) => {
+  await serveSite(page)
+})
 
 /** Follows a link in the main menu: the header's tabs, or on a phone the sidebar they move into. */
 async function go(page: Page, name: string) {
@@ -684,4 +695,49 @@ test('a click plays the game\'s click sound, unless turned off', async ({ page }
   await page.waitForTimeout(300)
   // Turning it back on is silent; the next click isn't.
   expect(await played()).toBe(before)
+})
+
+test('the site goes by its own name, and only shows a map when there is one', async ({ page }) => {
+  await page.unroute('/api/site')
+  await serveSite(page, { name: 'Blocky', tagline: 'Spring', heading: 'Blocky Spring', kicker: '', address: '', map: false })
+  await serve(page, stream([steve, alex]))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Blocky Spring' })).toBeVisible()
+  await expect(page.getByText('Spring', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Copy/ })).toHaveCount(0)
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  if (await menu.isVisible()) await menu.click()
+  await expect(page.getByRole('link', { name: 'Map', exact: true })).toHaveCount(0)
+  await page.goto('/map')
+  await expect(page.getByText('No map')).toBeVisible()
+})
+
+test('operators change the settings; everyone else is told how', async ({ page }) => {
+  await serve(page, stream([steve]))
+  let me: object = { player: null, open: true, admin: false }
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: me }))
+  const posted: object[] = []
+  await page.route('/api/chat/settings', (route) => {
+    const body = route.request().postDataJSON()
+    posted.push(body)
+    return route.fulfill({ json: { ...body, name: body.name.trim() } })
+  })
+
+  await page.goto('/settings')
+  await expect(page.getByText('Sign in first')).toBeVisible()
+
+  me = { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: false }
+  await page.reload()
+  await expect(page.getByText('Operators only')).toBeVisible()
+
+  me = { ...me, admin: true }
+  await page.reload()
+  const name = page.getByRole('textbox', { name: 'Name' })
+  await expect(name).toHaveValue('EEG')
+  await name.fill('Blocky ')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  expect(posted).toEqual([{ ...Object.fromEntries(Object.entries(SITE).filter(([k]) => k !== 'map' && k !== 'mirror')), name: 'Blocky ' }])
+  // Shown everywhere at once.
+  await expect(page.getByText('Blocky', { exact: true }).filter({ visible: true }).first()).toBeVisible()
 })

@@ -4,12 +4,18 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.chickensplash.livestats.site.Assets;
+import dev.chickensplash.livestats.site.Game;
+import dev.chickensplash.livestats.site.Reply;
+import dev.chickensplash.livestats.site.Settings;
+import dev.chickensplash.livestats.site.Site;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,7 +47,7 @@ import org.slf4j.LoggerFactory;
  * The one source of everybody's statistics. At start it reads every player's saved statistics
  * from the world; from then on, once a second on the server thread, it compares each online
  * player's counters with what it last sent and hands the differences to the {@link Hub}, which
- * streams them to whoever is listening. Everyone online counts, spectators included. What each
+ * passes them to the website ({@link Site}) running in this same process. Everyone online counts, spectators included. What each
  * carries goes the same way ({@link Inventories}), read from their saved data for those who are
  * off. Alongside, once a second, how the server is coping ({@link Perf}), and as it happens,
  * what's said in chat, which the site can add to ({@link Chat}), and the statistics of named
@@ -73,6 +79,8 @@ public final class LiveStats implements DedicatedServerModInitializer {
     private final AtomicBoolean queued = new AtomicBoolean();
     private ScheduledExecutorService clock;
     private Hub hub;
+    private Site site;
+    private Assets assets;
     private Perf perf;
     private boolean perfFailed;
     private final Chat chat = new Chat(this::publishNow, this::nameOf);
@@ -86,6 +94,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> Mobs.saveNow());
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             stop();
+            stopSite();
             Mobs.stop();
         });
         chat.register();
@@ -104,21 +113,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         loadSaved(server);
         if (Mobs.active != null) Mobs.active.sweep(server);
         chat.start(server);
-        int port = port();
-        try {
-            hub = Hub.start(
-                port,
-                // On the server thread, so no update can fall between the snapshot and joining.
-                () -> ask(server, () -> hub == null ? null : hub.listen(Hub.event("snapshot", snapshot()))),
-                () -> ask(server, this::snapshot),
-                Chat.secret(server),
-                Map.of(
-                    "/link", body -> ask(server, () -> chat.redeem(body)),
-                    "/say", body -> ask(server, () -> chat.say(body))));
-        } catch (IOException e) {
-            LOG.error("Could not listen on port {}, live stats are off", port, e);
-            return;
-        }
+        hub = new Hub();
         // A clock of its own rather than the game's ticks, which stop while the server is empty.
         clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("live-stats-clock").factory());
         perf = new Perf(server);
@@ -129,13 +124,78 @@ public final class LiveStats implements DedicatedServerModInitializer {
             });
             reportPerf();
         }, 1, 1, TimeUnit.SECONDS);
-        LOG.info("Streaming live stats for {} players on port {}", players.size(), port);
+        startSite(server);
+    }
+
+    /**
+     * The website, in this process: it follows the hub like any listener. Its databases go with
+     * the world (so its backups have them); its settings, icon export and built names and icons
+     * live in config/live-stats.
+     */
+    private void startSite(MinecraftServer server) {
+        int port = port();
+        Path config = server.getFile("config/live-stats");
+        Game game = new Game() {
+            @Override
+            public BlockingQueue<String> listen() {
+                // On the server thread, so no update can fall between the snapshot and joining.
+                return ask(server, () -> hub == null ? null : hub.listen(Hub.event("snapshot", snapshot())));
+            }
+
+            @Override
+            public Reply link(JsonObject body) {
+                return ask(server, () -> chat.redeem(body));
+            }
+
+            @Override
+            public Reply say(JsonObject body) {
+                return ask(server, () -> chat.say(body));
+            }
+
+            @Override
+            public boolean admin(String uuid) {
+                try {
+                    UUID id = UUID.fromString(uuid);
+                    return Boolean.TRUE.equals(ask(server, () -> chat.admin(id)));
+                } catch (IllegalArgumentException e) {
+                    return false;
+                }
+            }
+        };
+        try {
+            assets = new Assets(
+                config.resolve("cache"),
+                () -> MinecraftServer.class.getClassLoader().getResourceAsStream("assets/minecraft/lang/en_us.json"),
+                config.resolve("icons"),
+                () -> BlueMap.texturesJar(server),
+                () -> {
+                    List<String> ids = ask(server, () -> players.keySet().stream().map(UUID::toString).toList());
+                    return ids == null ? List.of() : ids;
+                });
+            Settings settings = Site.settings(config.resolve("site.json"));
+            chat.siteUrl(() -> settings.values().get("url").getAsString());
+            site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),
+                settings, Chat.secret(server), BlueMap.route(server));
+            site.start(port);
+            assets.start();
+            LOG.info("Live stats for {} players: the website is on port {}", players.size(), port);
+        } catch (IOException | SQLException | RuntimeException e) {
+            LOG.error("Could not start the website on port {}, it's off", port, e);
+            if (site != null) site.stop();
+            site = null;
+        }
     }
 
     private void stop() {
         if (clock != null) clock.shutdownNow();
         if (hub != null) hub.stop();
         hub = null;
+    }
+
+    private void stopSite() {
+        if (assets != null) assets.stop();
+        if (site != null) site.stop();
+        site = null;
     }
 
     /**
@@ -183,7 +243,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
         }
     }
 
-    private static int port() {
+    static int port() {
         String value = System.getenv("LIVE_STATS_PORT");
         try {
             return value == null || value.isBlank() ? DEFAULT_PORT : Integer.parseInt(value.trim());

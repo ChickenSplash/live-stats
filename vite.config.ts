@@ -2,7 +2,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// /data/, /map/ and /live/ are served by the stack in dev/docker-compose.yml, as in production.
+// /data/, /map/, /live/ and /api/ come from a running copy of the site: the homelab-style stack
+// in dev/docker-compose.yml (:8097), or STACK_URL=http://localhost:8111 for the test server's mod.
 const stack = process.env.STACK_URL ?? 'http://localhost:8097'
 
 export default defineConfig({

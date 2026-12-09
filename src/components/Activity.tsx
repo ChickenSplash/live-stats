@@ -23,7 +23,7 @@ const VERBS: Record<string, string> = {
   'minecraft:killed_by': 'Killed by',
 }
 
-/** The latest of what players have been doing, newest first, as the relay recorded it. */
+/** The latest of what players have been doing, newest first, as the site recorded it. */
 export function LiveActivity({ stats }: { stats: Stats }) {
   const live = useLive()
   if (!live) return null

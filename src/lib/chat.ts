@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatLine } from './live'
 
-/** Who this browser is signed in to the chat as, if anyone; open is whether the relay can write to the server now. */
-export type Me = { player: { uuid: string; name: string } | null; open: boolean }
+/**
+ * Who this browser is signed in to the chat as, if anyone; open is whether the site can write to
+ * the server now; admin whether they're an operator, who may change the site's settings.
+ */
+export type Me = { player: { uuid: string; name: string } | null; open: boolean; admin?: boolean }
 
-/** The relay's answer, or its error in words. */
+/** The site's answer, or its error in words. */
 async function call<T>(path: string, body?: object): Promise<T> {
   const response = await fetch(`/api/chat${path}`, {
     method: body ? 'POST' : 'GET',
@@ -27,7 +30,8 @@ export function useMe() {
 /** Signing in with /web's code, writing, and signing out: each leaves useMe up to date. */
 export function useChatActions() {
   const client = useQueryClient()
-  const setMe = (player: Me['player']) => client.setQueryData<Me>(['chat-me'], (me) => ({ open: me?.open ?? true, player }))
+  const setMe = (player: Me['player']) =>
+    client.setQueryData<Me>(['chat-me'], (me) => ({ open: me?.open ?? true, admin: player ? me?.admin : false, player }))
   const refresh = () => client.invalidateQueries({ queryKey: ['chat-me'] })
   return {
     link: useMutation({

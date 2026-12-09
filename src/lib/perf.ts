@@ -5,7 +5,7 @@ import type { PerfSample } from './live'
 const MINUTE = 60_000
 
 /**
- * What the relay answers at /api/perf: one row per bucket of `step` minutes that had any
+ * What the site answers at /api/perf: one row per bucket of `step` minutes that had any
  * samples (the server off leaves gaps). Averages, with the worst moment beside each. Tick
  * figures are null for a bucket paused throughout.
  */
@@ -31,7 +31,7 @@ export type PerfRow = {
 }
 export type PerfRange = { step: number; rows: PerfRow[]; since: number | null }
 
-/** 'live' is the last two minutes from the stream, a bar a second; the rest come from the relay. */
+/** 'live' is the last two minutes from the stream, a bar a second; the rest come from the site. */
 export const PERF_PERIODS = [
   { id: 'live', label: 'Last 2 minutes', ms: 2 * MINUTE, step: 0 },
   { id: '1h', label: 'Last hour', ms: 60 * MINUTE, step: 1 },
@@ -194,7 +194,7 @@ export function useMinuteEnd() {
   return to
 }
 
-/** How the server coped over a period, from the relay. Off for the live period, which needs no asking. */
+/** How the server coped over a period, from the site. Off for the live period, which needs no asking. */
 export function usePerfRange(period: PerfPeriod, to: number) {
   const from = to - period.ms
   return useQuery({

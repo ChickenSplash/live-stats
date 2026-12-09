@@ -6,5 +6,9 @@ dev/map
 sync
 test-results
 playwright-report
-mod
-relay
+mod/build
+mod/test
+mod/client
+data
+docker-compose.yml
+map

@@ -1,21 +1,23 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "name": "Live Stats",
-  "description": "Streams every player's statistics over HTTP (Server-Sent Events), live for those online, how the server is coping and the chat (both ways, with /web), and named mobs' statistics, for the EEG stats site.",
+  "description": "A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.",
   "license": "MIT",
-  "environment": "server",
-  "mixins": ["live-stats.mixins.json"],
+  "environment": "*",
+  "mixins": [{ "config": "live-stats.mixins.json", "environment": "server" }],
   "entrypoints": {
-    "server": ["dev.chickensplash.livestats.LiveStats"]
+    "server": ["dev.chickensplash.livestats.LiveStats"],
+    "client": ["dev.chickensplash.livestats.client.IconExport"]
   },
+  "jars": [{ "file": "META-INF/jars/sqlite-jdbc.jar" }],
   "depends": {
     "fabricloader": ">=0.16",
-    "fabric-lifecycle-events-v1": "*",
-    "fabric-networking-api-v1": "*",
-    "fabric-message-api-v1": "*",
-    "fabric-command-api-v2": "*",
+    "fabric-api": "*",
     "java": ">=25"
+  },
+  "suggests": {
+    "bluemap": "*"
   }
 }

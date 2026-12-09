@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import { useSite } from '../lib/site'
 
-export const ADDRESS = 'eeg.chickensplash.dpdns.org'
-
-/** The server address, copied with a press. */
+/** The server address, copied with a press; nothing if the site has none set. */
 export function CopyAddress({ className = '' }: { className?: string }) {
   const [copied, setCopied] = useState(false)
+  const address = useSite().data?.address
+  if (!address) return null
   const copy = async () => {
-    await navigator.clipboard.writeText(ADDRESS)
+    await navigator.clipboard.writeText(address)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -17,7 +18,7 @@ export function CopyAddress({ className = '' }: { className?: string }) {
       className={`group flex items-center gap-2 border-2 border-edge bg-ground px-3 py-1.5 text-sm transition-colors hover:border-edge-hi ${className}`}
       title="Copy the server address"
     >
-      <span className="truncate font-mono text-ink">{ADDRESS}</span>
+      <span className="truncate font-mono text-ink">{address}</span>
       <span className="pixel shrink-0 text-xs text-grass">{copied ? 'Copied' : 'Copy'}</span>
     </button>
   )

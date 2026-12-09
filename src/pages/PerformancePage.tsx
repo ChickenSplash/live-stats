@@ -24,7 +24,7 @@ const MINUTE = 60_000
 /** The accent, as a colour SVG's fill attribute takes (it can't read CSS variables). */
 const GRASS = '#6fcf4b'
 
-/** How the server is coping: live figures from the stream, and how it has gone over time from the relay. */
+/** How the server is coping: live figures from the stream, and how it has gone over time from the site. */
 export function PerformancePage() {
   const [params, setParams] = useSearchParams()
   const set = (changes: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...changes }, { replace: true })
@@ -40,7 +40,7 @@ export function PerformancePage() {
       <PageTitle title="Performance" aside={<ServerState state={failed ? null : !live ? undefined : !live.online ? 'off' : latest?.paused ? 'paused' : 'running'} />} />
 
       {!latest ? (
-        <Notice title={failed ? "Couldn't reach the site's relay" : live && !live.online ? 'The server is offline' : 'Waiting for the server…'}>
+        <Notice title={failed ? "Couldn't reach the site" : live && !live.online ? 'The server is offline' : 'Waiting for the server…'}>
           {live && !live.online
             ? 'Live figures come back with it. Everything recorded while it was up is still below.'
             : 'Live figures arrive once a second while the server is up.'}
@@ -84,7 +84,7 @@ const STATE = {
   off: { label: 'Server off', dot: 'bg-redstone', note: 'Back when it starts' },
 }
 
-/** Running, paused or off, at a glance. null: the relay can't be reached; undefined: not known yet. */
+/** Running, paused or off, at a glance. null: the site can't be reached; undefined: not known yet. */
 function ServerState({ state }: { state: keyof typeof STATE | null | undefined }) {
   if (state === undefined) return null
   const shown = state === null ? { label: 'No connection', dot: 'bg-faint', note: 'Trying again' } : STATE[state]
@@ -133,7 +133,7 @@ function LiveChart({ metric, samples }: { metric: Metric; samples: PerfSample[] 
   )
 }
 
-/** A longer period from the relay, a bar per bucket of minutes. */
+/** A longer period from the site, a bar per bucket of minutes. */
 function RangeChart({ metric, period, latest }: { metric: Metric; period: PerfPeriod; latest: PerfSample | undefined }) {
   const to = useMinuteEnd()
   const { data, isError } = usePerfRange(period, to)
@@ -147,7 +147,7 @@ function RangeChart({ metric, period, latest }: { metric: Metric; period: PerfPe
     const bars: Bar[] = []
     const shown: PerfRow[] = []
     const starts: number[] = []
-    // Every bucket in the period, empty ones (the server off) included, lined up as the relay
+    // Every bucket in the period, empty ones (the server off) included, lined up as the site
     // lines them up: whole steps since 1970.
     for (let start = Math.floor(data.from / size) * size; start < data.to; start += size) {
       const row = byMinute.get(start / MINUTE)

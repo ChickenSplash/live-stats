@@ -3,7 +3,7 @@ import type { Uptime } from '../components/BarChart'
 
 const MINUTE = 60_000
 
-/** What the relay answers at /api/uptime: [first minute since 1970, seconds running, seconds paused] per bucket it was up in. */
+/** What the site answers at /api/uptime: [first minute since 1970, seconds running, seconds paused] per bucket it was up in. */
 type UptimeRange = { step: number; rows: [number, number, number][]; since: number | null }
 
 /** Whether the server was running, paused or off between two times, in buckets of `step` minutes. */
@@ -23,7 +23,7 @@ export function useUptime(from: number, to: number, step: number, enabled = true
 }
 
 /**
- * Adds the relay's buckets up into the chart's, each starting at one of `starts` (oldest first)
+ * Adds the site's buckets up into the chart's, each starting at one of `starts` (oldest first)
  * and running to the next, the last to `end`. Time not running or paused was off; time still
  * to come counts as nothing.
  */

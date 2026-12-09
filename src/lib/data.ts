@@ -6,7 +6,7 @@ import { useFeed, type Live, type NamedMob, type Player } from './live'
 
 export type { NamedMob, Player }
 
-/** What scripts/collect.mjs writes to /data/assets.json: the game's names, and what has an icon. */
+/** What the live-stats mod builds into /data/assets.json (Assets.java): the game's names, and what has an icon. */
 type Assets = {
   /** What they were built from: the client jar, the script, and when the icons were exported. */
   jar: { name: string; modified: number; script: string; rendered?: string | null }

@@ -85,7 +85,7 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
     for (const line of [...older, ...latest]) byId.set(line.id, line)
     return [...byId.values()].sort((a, b) => a.id - b.id)
   }, [older, latest])
-  // The relay sends its latest hundred up front, so fewer means there's nothing before them.
+  // The site sends its latest hundred up front, so fewer means there's nothing before them.
   const hasOlder = more && lines.length >= PAGE
 
   useLayoutEffect(() => {

@@ -5,7 +5,7 @@ import { playersNow, type Player } from './live'
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
-/** What the relay answers at /api/history: [hour since 1970, player uuid, amount gained]. */
+/** What the site answers at /api/history: [hour since 1970, player uuid, amount gained]. */
 export type Gains = { hours: [number, string, number][]; caughtUp: number[]; since: number; estimatedBefore?: number }
 
 export const PERIODS = [

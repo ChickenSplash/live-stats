@@ -1,8 +1,9 @@
 # A throwaway server for trying the mod: flat world, offline mode, nothing forwarded.
 #   ../build.sh && docker compose up -d --wait
-#   curl -N localhost:8111/events
+#   open http://localhost:8111 (the website, served by the mod)
 # Carpet is here for fake players: docker exec live-stats-test rcon-cli -- player Bot spawn
-# Lithium is here because the real server has it, and it changes how entities move.
+# Lithium is here because the real server has it, and it changes how entities move. BlueMap too,
+# for the Map tab (its first start needs accept-download: true in data/config/bluemap/core.conf).
 name: live-stats-test
 services:
   mc:
@@ -16,13 +17,13 @@ services:
       TYPE: FABRIC
       VERSION: "26.3"
       FABRIC_LOADER_VERSION: "0.20.1"
-      MODRINTH_PROJECTS: "fabric-api,carpet,lithium"
+      MODRINTH_PROJECTS: "fabric-api,carpet,lithium,bluemap"
       ONLINE_MODE: "false"
       LEVEL_TYPE: "minecraft:flat"
       VIEW_DISTANCE: "4"
       MEMORY: 2G
-      # /web's links go to the local stack, and the relay there uses this secret.
-      LIVE_STATS_SITE: http://localhost:8097
+      # /web's links go to the site the mod serves; a mirror (../../mirror) takes copies with this secret.
+      LIVE_STATS_SITE: http://localhost:8111
       LIVE_STATS_SECRET: test-secret
     volumes:
       - ./data:/data

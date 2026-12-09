@@ -12,6 +12,7 @@ import { PerformancePage } from './pages/PerformancePage'
 import { Overview } from './pages/Overview'
 import { PlayerPage } from './pages/PlayerPage'
 import { Players } from './pages/Players'
+import { SettingsPage } from './pages/SettingsPage'
 
 export default function App() {
   const { data: stats, isPending, isError } = useStats()
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/map" element={<MapPage />} />
         <Route path="/performance" element={<PerformancePage />} />
         <Route path="/chat" element={<ChatPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={content} />
       </Routes>
     </Layout>

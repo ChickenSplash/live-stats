@@ -74,7 +74,7 @@ function History({ stats }: { stats: Stats }) {
 
     // By uuid, not by rank, so nobody changes colour when the order of play time does.
     const everyone = [...stats.players].sort((a, b) => a.uuid.localeCompare(b.uuid))
-    // What the stream has added since the relay answered goes on this hour's bar. Not while the
+    // What the stream has added since the site answered goes on this hour's bar. Not while the
     // answer on screen is still the last statistic's, kept until the new one arrives.
     const fresh = data.type === category.id && data.key === key
     const since = everyone.flatMap((player): Gains['hours'] => {
@@ -196,7 +196,7 @@ function History({ stats }: { stats: Stats }) {
   )
 }
 
-/** The whole feed: the latest rows as they happen, and older ones from the relay on request. */
+/** The whole feed: the latest rows as they happen, and older ones from the site on request. */
 function Feed({ stats }: { stats: Stats }) {
   const live = useLive()
   const [player, setPlayer] = useState('')

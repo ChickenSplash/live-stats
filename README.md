@@ -1,122 +1,192 @@
 # mc-stats
 
-Player statistics for the EEG survival Minecraft server, at `eeg.chickensplash.dpdns.org`
-(the same address players join with: Minecraft finds the server through an SRV record, browsers
-get this site through the Cloudflare tunnel).
+A website for a Minecraft server, served by the server itself: every player's statistics live,
+their history and graphs, the chat both ways, named mobs, how the server is coping, and BlueMap
+if it's installed. It all ships as one Fabric mod, **live-stats** (`mod/`): drop the jar in a
+server's `mods/` folder and the site is on port 8101.
+
+For the EEG survival server it's at `eeg.chickensplash.dpdns.org` (the same address players
+join with: Minecraft finds the server through an SRV record, browsers get this site through the
+Cloudflare tunnel), with a read-only copy on the homelab for while the server is off (the mirror,
+below).
 
 ## Stack
 
-- React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query
-- nginx serves the build, the map and the game's names and icons
-- `relay/`: a small Node service (no dependencies) that follows the Minecraft server and
-  streams every player's statistics to browsers
-- `mod/`: a server-side Fabric mod that reads the statistics out of the Minecraft server
+- `mod/`: the server-side Fabric mod. The game half reads statistics, inventories, chat, named
+  mobs and performance out of the server; the website half (`mod/src/.../site/`, which never
+  touches the game) serves the app, a Server-Sent Events stream, the history (SQLite) and the
+  chat, on the JDK's own HTTP server. In a game client the same jar only adds an Export icons
+  button (`mod/client/`).
+- The app: React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query, built into
+  the jar.
+- The mirror (`Dockerfile`): the same site package on its own, read-only, from copies it takes
+  of the mod's data. nginx in front prefers the mod and falls back to it (`docker/nginx.conf`).
 - Monocraft (a Minecraft-style font, in `src/fonts` under the OFL) for headings, Inter for everything else (numbers included: the pixel font's
   digits are too easy to misread)
 
 ## Where the data comes from
 
-There is one source for the statistics: the live-stats mod inside the Minecraft server.
-
 ```
-Minecraft server (PC)            homelab                              browser
-mod: every player's stats  ──→   relay: latest state, in memory  ──→  one stream,
-live for those online            and saved to a file                  /live/events
+Minecraft server (PC)                                         homelab                  browser
+live-stats mod: game half ──→ site half: state, history,  ──→  nginx: the mod, or  ──→  one stream,
+(stats, chat, mobs, perf)     chat, names and icons, map       the mirror if it's off   /live/events
+                                         └── every 2 min ──→  mirror (read-only copy)
 ```
 
-- **The mod** (`mod/`, below) reads every player's saved statistics from the world when the
-  server starts, then follows online players' counters in memory, once a second.
-- **The relay** (`relay/server.mjs`) keeps one connection to the mod, holds the latest state of
-  every player and saves it to a file every 30 seconds. Browsers get a snapshot and then the
-  changes as Server-Sent Events. While the server or the PC is off it serves the saved state
-  with everyone offline; when the server is back, the mod's snapshot replaces it.
-- **The page** takes everything current from that stream (`src/lib/live.ts`): players, numbers,
-  who's online, whether the server is up, and the latest of the activity feed.
-- **History** is the relay's too (`relay/history.mjs`, SQLite in `history.db` beside the state
-  file). Every time a number rises the relay adds the difference to that player's row for the
-  statistic and the hour (`gains_hour`), which is all any graph needs, and to the activity feed
-  (`activity`): a row per thing a player is doing, growing while they keep at it (more of the
-  same within 20 seconds), plus joins and leaves. Everything is in the feed except the four
-  clocks that tick for everyone online (play time and the like), which are only in the gains.
-  The game keeps totals alone, so history starts when the relay first ran. What was gained
-  while the relay couldn't see the server lands in the hour it caught up, and is marked
-  (`catch_ups`). The page asks for these as plain requests: `/api/history` (hourly gains per
-  player, for a statistic or a whole type, between two times) and `/api/activity` (older feed
-  rows, optionally one player's).
-- **Performance** is the mod's too: a `perf` sample every second (tick rate over the last five
-  seconds, the game's average and slowest tick time, whether it's paused, the process's CPU,
-  heap and resident memory, garbage collection, players, loaded chunks and entities). The relay
-  passes each on, keeps the last two minutes for the snapshot, and adds it to that minute's row
-  in `perf_minute` (sums and extremes, so any bucket size averages exactly), kept 90 days.
-  `/api/perf?from=&to=&step=` answers in buckets of 1, 5, 15, 60, 360 or 1440 minutes.
+- **The game half** reads every player's saved statistics from the world when the server
+  starts, then follows online players' counters in memory, once a second, and hands the changes
+  to the site half as events (`Hub.java`): `snapshot`, `join`, `leave`, `update`, `inventory`,
+  `mobs`, `chat`, `signout`, and `perf` once a second.
+- **The site half** (`Site.java`) keeps the latest state of every player and streams it to
+  browsers: a snapshot, then the changes, as Server-Sent Events. It records history
+  (`History.java`, `history.db`): every time a number rises it adds the difference to that
+  player's row for the statistic and the hour (`gains_hour`), which is all any graph needs, and
+  to the activity feed (`activity`): a row per thing a player is doing, growing while they keep
+  at it (more of the same within 20 seconds), plus joins and leaves. Everything is in the feed
+  except the four clocks that tick for everyone online (play time and the like), which are only
+  in the gains. The game keeps totals alone, so history starts when recording first began.
+  `/api/history` (hourly gains per player, for a statistic or a whole type, between two times)
+  and `/api/activity` (older feed rows, optionally one player's) answer the page's questions.
+- **Performance**: a `perf` sample every second (tick rate over the last five seconds, the
+  game's average and slowest tick time, whether it's paused, the process's CPU, heap and
+  resident memory, garbage collection, players, loaded chunks and entities), from the mod's own
+  clock thread, so a server stuck in a long tick still reports. The site keeps the last two
+  minutes for the snapshot and adds each to that minute's row in `perf_minute` (sums and
+  extremes, so any bucket size averages exactly), kept 90 days. `/api/perf?from=&to=&step=`
+  answers in buckets of 1, 5, 15, 60, 360 or 1440 minutes.
 - **Uptime**: whether the server was running, paused (nobody on, so the game waits) or off,
-  minute by minute in `uptime_minute` (seconds running and paused; the rest it was off), kept for
-  good. The relay writes it from the same `perf` samples; before those, and wherever the relay
-  missed the server, it was filled once from the server's logs (below). `/api/uptime?from=&to=&step=`
-  answers in the same buckets as `/api/perf`. Both graphs draw it as a strip under the bars, the
-  slots behind them tinted gold where the server was mostly paused and hatched where mostly off.
-- **Chat** is the mod's too, both ways. Everything everyone can see in game goes out as `chat`
-  events: what players say, and the server's own lines (deaths, joins, advancements, `/say`,
-  `/me`) styled as the game styles them; private messages never do. The relay keeps them in
-  `chat.db` beside `history.db` (for good), sends the latest 100 with the snapshot and older ones
-  from `/api/chat?before=&limit=`. Anyone can read it. A player who types `/web` in game gets a
-  link, only for them, good once for five minutes, to `/chat#link=<code>` (after the `#`, so it
-  never reaches a log). The page trades the code at `/api/chat/link`: the relay asks the mod who
-  it was given to, and sets a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 180 days; only its
-  hash is kept, in `chat.db`). Signed in, `/api/chat/send` posts through the relay to the mod,
-  which says it in game as `[web] <Name> text`. Each time the mod checks the player isn't banned
-  and is on the whitelist (if it's on), and a refusal signs them out everywhere; so does
-  `/web signout` in game, or Sign out on the page for that browser. The relay accepts only JSON
-  from the site's own pages, at most 256 characters with control characters and `§` codes taken
-  out, five in a burst then one every 1.5 s.
+  minute by minute in `uptime_minute`, kept for good, from the same samples.
+  `/api/uptime?from=&to=&step=` answers in the same buckets. Both graphs draw it as a strip
+  under the bars.
+- **Chat**, both ways. Everything everyone can see in game goes out as `chat` events: what
+  players say, and the server's own lines (deaths, joins, advancements, `/say`, `/me`) styled as
+  the game styles them; private messages never do. The site keeps them in `chat.db` (for good),
+  sends the latest 100 with the snapshot and older ones from `/api/chat?before=&limit=`. Anyone
+  can read it. A player who types `/web` in game gets a link, only for them, good once for five
+  minutes, to `/chat#link=<code>` (after the `#`, so it never reaches a log). The page trades the
+  code at `/api/chat/link` and gets a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 180 days;
+  only its hash is kept, in `chat.db`). Signed in, `/api/chat/send` says it in game as
+  `[web] <Name> text`. Each time the mod checks the player isn't banned and is on the whitelist
+  (if it's on), and a refusal signs them out everywhere; so does `/web signout` in game, or Sign
+  out on the page for that browser. Only JSON from the site's own pages is taken, at most 256
+  characters with control characters and `§` codes taken out, five in a burst then one every 1.5 s.
+- **Settings**: what the site calls itself (name, tagline, the overview's heading, the join
+  address, the description for link previews), in the server's `config/live-stats/site.json`.
+  Edit it by hand or on the Settings page, which appears in the menu for a player signed in with
+  `/web` who is an operator on the server (checked again on every save, `/api/chat/settings`).
+  `/api/site` gives them to the page with whether there's a map and whether this is the mirror.
+- **Names, icons, skins, the click** (`Assets.java`, served at `/data/`, built into
+  `config/live-stats/cache`, rebuilt when anything below changes, checked every 10 minutes):
+  - `assets.json`: the game's name for every statistic, item, block and mob, from the server's
+    own `en_us.json`, and which of them have an icon.
+  - `icons/item/…`, `icons/entity/…`: first choice is the game's own inventory rendering, from
+    an icon export (below) copied into `config/live-stats/icons`. Otherwise a flat texture from a
+    Minecraft client jar if there is one (`config/live-stats/client.jar`, or the one BlueMap
+    downloads); otherwise none, and the page shows the item's initials. Things with no item of
+    their own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed
+    copper → copper, potted plants → the plant, carpets → wool).
+  - `skins/<uuid>.png`: from Mojang's session server, refreshed once a day.
+  - `sounds/click.ogg`: the game's button click, which comes with the icon export. The page
+    plays it on every click that does something (`src/lib/click.ts`), unless the visitor turns
+    it off in the sidebar.
 
-What isn't statistics still comes from this PC, through `scripts/collect.mjs`:
+### Icons
 
-- `assets.json`: the game's name for every statistic, item, block and mob from the client
-  jar's `en_us.json`, which of them have an icon, and which of those the game rendered.
-- `icons/item/…`, `icons/entity/…`: each item, block and mob's icon (mobs by their spawn egg).
-  First choice is the game's own inventory rendering, from the icon export (see
-  [Rendered icons](#rendered-icons)): 64 pixel PNGs of everything, beds, chests and heads
-  included. Otherwise a texture from the client jar. Either way, things with no item of their
-  own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed copper →
-  copper, potted plants → the plant, carpets → wool); animated ones and growth stages use
-  their first frame (`fire_0`), and renamed items their new name (`scute` → `turtle_scute`).
-  The page scales textures up with hard edges and rendered icons down smoothly (`Icon.tsx`
-  tells them apart by size). The assets are rebuilt when the jar, the export or this script
-  changes.
-- `skins/<uuid>.png`: skins from Mojang's session server, refreshed once a day
-- `sounds/click.ogg`: the game's button click (`random/click.ogg`), with `--assets` (the
-  launcher's assets folder: sounds aren't in the jar). The page plays it on every click that does
-  something (`src/lib/click.ts`), unless the visitor turns it off in the sidebar.
+Only a game client can draw items, so icons are an optional extra step. The same jar in a
+client's `mods/` (it needs Fabric API there) adds an **Export icons** button to the pause menu
+(items can only be drawn with a world loaded; any world or server will do). That draws every
+item a page of 48 at a time on black and then white, photographs both, works out each pixel's
+colour and transparency from the pair, and saves `live-stats-icons/<namespace>/<item>.png` in the
+game folder, with `index.json` saying which version made it and when, and the click sound.
+Copy that folder to the server as `config/live-stats/icons`; the site picks it up within ten
+minutes. Export again after a Minecraft update. Exports from before icon-export 1.0.3 (the old
+separate mod) are ignored: they could swap icons.
 
-Mojang's assets stay out of the repo (`dev/data` is ignored).
+## The map
+
+If BlueMap is installed, `/map/` passes everything through to BlueMap's own web server
+(`config/bluemap/webserver.conf`'s port on 127.0.0.1, or `LIVE_STATS_BLUEMAP`, `off` for none):
+the web app, tiles and live markers. Unrendered tiles answer 204. Without BlueMap the Map tab
+isn't shown. BlueMap needs `unsafe-eval` and inline styles, so `/map/` has its own, looser
+policy; the stats pages keep the strict one (`Http.java`).
+
+The mirror serves a copy of BlueMap's webroot instead (pushed from the PC by `mc-stats-sync`),
+with nobody online: hires tiles and `textures.json` only exist gzipped, and are sent as they are.
+
+## The mirror
+
+The site on its own (`Site.java` with no game, started by `Mirror.java`): every two minutes it
+takes `GET /api/mirror` from the mod (the state, `history.db` and `chat.db` as a zip, without the
+sign-ins) and `GET /api/mirror/data` (names, icons, skins and the click, only when they've
+changed), both needing `Authorization: Bearer <secret>`, the mod's `config/live-stats.secret`.
+It serves exactly the same site, everyone offline and the chat read-only, and keeps its last
+copy if the mod can't be reached. The `Dockerfile` builds it from this repo alone (the site
+package compiled against Gson, SQLite and SLF4J from Maven).
+
+## Local development
 
 ```
-npm run collect -- --server ~/Games/EEG-Season-8/data \
-  --jar ~/.local/share/PrismLauncher/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar \
-  --rendered ~/.local/share/PrismLauncher/instances/26.3\ Fabric/minecraft/icon-export \
-  --assets ~/.local/share/PrismLauncher/assets \
-  --out dev/data
+npm install
+npm run dev                  # Vite, proxies /data/, /map/, /live/ and /api/ to STACK_URL (default :8097)
+mod/build.sh                 # the jar, website included
+cd mod/test && docker compose up -d --wait   # a test server with it, the site on localhost:8111
+BASE_URL=http://localhost:8111 npx playwright test    # Chromium, Firefox, phone
 ```
 
-### Rendered icons
-
-`icons/` is a small client-side Fabric mod, `icon-export`, separate from live-stats because
-only the client can draw items. It adds an **Export icons** button to the pause menu (items
-can only be drawn with a world loaded; any world or server will do). That draws every item a
-page of 48 at a time on black and then white, photographs both, works out each pixel's colour
-and transparency from the pair, and saves `icon-export/<namespace>/<item>.png` in the game
-folder, with `index.json` saying which version made it and when. Each photograph waits for a
-few frames to be drawn (a window in the background draws few) and is retaken if its background
-is the wrong colour. `collect.mjs` ignores exports from before 1.0.3, which could swap icons:
-too many a page overflowed the game's item atlas, and a photograph could hold the page before.
-Export again after a Minecraft update.
+The tests stand in for the stream with made-up players, so they pass against any running copy
+of the site. For the whole homelab arrangement (nginx, the mod, the mirror) against the test
+server, and to see the mirror take over when it stops:
 
 ```
-icons/build.sh        # javac in Docker against Prism's client jar → icons/build/jar/icon-export-<version>.jar
+LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVERY=15 \
+  docker compose -f dev/docker-compose.yml up -d --build      # on localhost:8097
 ```
 
-The jar goes in the client instance's `mods/` (it needs Fabric API there), not the server's.
+## Production
+
+**On the PC**: the jar in the EEG server's `mods/` (port 8101, published in its `compose.yaml`;
+ufw allows it from the homelab only). Its data:
+
+- `<world>/live-stats/`: `history.db`, `chat.db` and `mobs.json`, so they go with the world and
+  its backups. Losing `history.db` loses the graphs and the feed for good.
+- `config/live-stats/site.json` (settings), `icons/` (the icon export), `cache/` (built, can go).
+- `config/live-stats.secret`: made on first start, for the mirror.
+
+**On the homelab**, `~/homelab/mc-stats`: `git pull` then `docker compose up -d --build`. Two
+containers, neither with a published port:
+
+- `mc-stats` (nginx) on the `edge` network; the tunnel's public hostname
+  `eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. It passes everything to the mod
+  on the PC (`LIVE_STATS_UPSTREAM`), and when that can't be reached to the mirror; it also serves
+  the custom discs' resource pack at `/data/pack/` from `./sync/data/pack`.
+- `mc-stats-mirror`, needing `LIVE_STATS_SECRET` in `.env` beside `docker-compose.yml` (not in
+  git), copied from the server's `config/live-stats.secret`. Its copies are in the volume
+  `mc-stats_mirror_state`; `./sync/map` is BlueMap's webroot, pushed from the PC every five
+  minutes.
+
+## The live-stats mod
+
+Build it with `mod/build.sh [server data folder] [client jar]`: plain `javac` in Docker against
+that server's own jars (Minecraft 26.x is unobfuscated, so there is no Gradle or Loom), with the
+app built by npm into the jar and SQLite (`sqlite-jdbc`, the common platforms' native libraries
+only) nested inside, giving `mod/build/jar/live-stats-<version>.jar`. It needs Fabric API. After
+a Minecraft update, rebuild against the new server and try it on the test server first.
+
+Settings, all optional, as environment variables:
+
+- `LIVE_STATS_PORT`: the site's port (8101).
+- `LIVE_STATS_SITE`: where `/web`'s links go (`https://eeg.chickensplash.dpdns.org`).
+- `LIVE_STATS_SECRET`: the mirror's secret, instead of `config/live-stats.secret`.
+- `LIVE_STATS_BLUEMAP`: BlueMap's web server, or `off`.
+
+The test server (`mod/test`) is a flat world in offline mode with Carpet for fake players,
+Lithium because the real server has it, and BlueMap:
+
+```
+mod/build.sh && cd mod/test && docker compose up -d --wait
+docker exec live-stats-test rcon-cli -- player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
+docker exec live-stats-test rcon-cli -- 'execute as Bot run web'   # logs /web's link, as Bot can't click it
+```
 
 ## Pages
 
@@ -146,7 +216,7 @@ The jar goes in the client instance's `mods/` (it needs Fabric API there), not t
   enchanted items, and beside it the tooltip of the item pointed at or pressed (what's in hand
   to start with), in the game's own words and colours. Live while they're on, as they left it
   otherwise. **Statistics**: every statistic they have, by category
-- **Live** (`/live/events`): the relay's stream, proxied by nginx. `snapshot` (the server's
+- **Live** (`/live/events`): the site's stream. `snapshot` (the server's
   state, every player and the latest feed rows), then `join`, `leave`, `update` (each second's
   changed numbers), `activity` (a feed row, new or grown), `perf` (how the server is coping, once
   a second; the snapshot carries the last two minutes of them), `chat` (a line, the snapshot
@@ -168,90 +238,8 @@ row.
   or off. While the game is paused with nobody on, tick figures are left out rather than shown as
   lag.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
-  iframe
-
-## The map
-
-BlueMap runs as a mod on the Minecraft server and renders into its webroot
-(`<server>/bluemap/web`). That folder is pushed here from the PC and served as static files;
-`gzip_static` serves the gzipped hires tiles and missing tiles answer 204. Only the live data
-(`/map/maps/<map>/live/`: player positions, markers, and the update stream) is proxied to
-BlueMap's own web server on the PC (`BLUEMAP_URL`). While the PC is off the map still works,
-showing nobody online. BlueMap needs `unsafe-eval` and inline styles, so `/map/` has its own,
-looser policy (`docker/map-headers.conf`); the stats pages keep the strict one.
-
-## Local development
-
-```
-npm install
-npm run collect -- --server … --jar …               # fills dev/data with names, icons and skins
-rsync -a <server>/bluemap/web/ dev/map/              # optional: a copy of the map
-docker compose -f dev/docker-compose.yml up -d --build   # nginx and the relay, on localhost:8097
-npm run dev                                          # Vite, proxies /data/, /map/ and /live/ to :8097
-npx playwright test                                  # against :8097, Chromium, Firefox, phone
-```
-
-The tests stand in for the stream with made-up players, so they need no Minecraft server. To
-see real numbers move, point the relay at the test server in `mod/test` (below).
-
-## Production
-
-On the homelab, `~/homelab/mc-stats`: `docker compose up -d --build`. Two containers, neither
-with a published port:
-
-- `mc-stats` (nginx) on the `edge` network; the tunnel's public hostname
-  `eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. `./sync/data` (names, icons,
-  skins) and `./sync/map` (BlueMap's webroot) are mounted read-only and kept current from the
-  PC every five minutes (collect, then rsync with a key that can only write into `./sync`).
-- `mc-stats-relay` on a network of its own with nginx, following the mod on the PC
-  (`LIVE_STATS_URL`). The volume `mc-stats_relay_state` holds its state file, `history.db` and
-  `chat.db`. To write to the chat it needs the mod's secret: `LIVE_STATS_SECRET` in `.env`
-  beside `docker-compose.yml` (not in git), copied from the server's `config/live-stats.secret`;
-  without it the chat on the site is read-only.
-  Losing the state file only matters while the Minecraft server is off (the site is empty
-  until it next starts); losing `history.db` loses the graphs and the feed for good.
-
-## The live-stats mod
-
-`mod/` is a small server-side Fabric mod (players install nothing). When the server starts it
-reads every player's saved statistics from `<world>/players/stats` (names from
-`usercache.json`). From then on, once a second on the server thread, it compares each online
-player's counters with what it last sent, and streams the differences over HTTP on port 8101
-(`LIVE_STATS_PORT` to change it):
-
-- `GET /events`: Server-Sent Events. `snapshot` (every player: name, whether they're on, when
-  they were last seen, all their statistics; and every named mob), then `mobs` once a second
-  (see [Named mobs](#named-mobs)), `join` (that player's statistics afresh),
-  `update` (only the numbers that changed), `inventory` (that player's changed slots, an emptied
-  one as null, with health, food and level: see `Inventories.java` for the shape; the whole
-  inventory comes with `join` and the snapshot, read from the saved player files for those who
-  are off) and `leave`, `chat` (see Chat above) and `signout` as they happen, `perf` once a second, and a keep-alive
-  comment every 15 seconds. `perf` comes from the mod's own clock thread (`Perf.java`), not the
-  server thread, so a server stuck in a long tick still reports, its tick rate falling. At most 50 listeners; one that falls far behind is dropped.
-- `GET /stats`: a snapshot as JSON, for `curl`.
-- `POST /link` and `POST /say`: the chat's sign-in and messages from the site (`Chat.java`).
-  These need `Authorization: Bearer <secret>`: `LIVE_STATS_SECRET` if set, otherwise
-  `config/live-stats.secret`, which the mod makes on first start (readable by the server's user
-  only). `LIVE_STATS_SITE` is where `/web`'s links go (`https://eeg.chickensplash.dpdns.org`).
-
-Reading only shows what the site publishes anyway, and writing needs the secret, but the port
-should still be reachable from the relay alone, never from the internet.
-
-Build it with `mod/build.sh [server data folder]`: plain `javac` in Docker against that
-server's own jars (Minecraft 26.x is unobfuscated, so there is no Gradle or Loom), giving
-`mod/build/jar/live-stats-<version>.jar` for the server's `mods/` folder. It needs Fabric API
-there. After a Minecraft update, rebuild against the new server and try it on the test server
-first:
-
-```
-mod/build.sh
-cd mod/test && docker compose up -d --wait        # flat world, offline mode, Carpet for fake players
-docker exec live-stats-test rcon-cli -- player Bot spawn at 0 -60 0 facing 0 0 in minecraft:overworld in survival
-curl -N localhost:8111/events
-LIVE_STATS_URL=http://host.docker.internal:8111 LIVE_STATS_SECRET=test-secret \
-  docker compose -f dev/docker-compose.yml up -d --build   # the relay and site against it
-docker exec live-stats-test rcon-cli -- 'execute as Bot run web'   # a test server logs /web's link, as Bot can't click it
-```
+  iframe; only with BlueMap
+- **Settings** (`/settings`): what the site calls itself, for operators (see Settings above)
 
 ## Named mobs
 
@@ -275,8 +263,7 @@ on the game's own code (`mod/src/.../mixin/`, the mod's first):
   (despawned, peaceful) is marked as gone.
 - Kept in `<world>/live-stats/mobs.json` (saved every minute while anything changes, with the
   world, and on stopping), so it goes with the world and its backups. Streamed as `mobs` in the
-  snapshot and a `mobs` event a second with only what changed (`null` removes a field); the
-  relay keeps the latest in its state file. Not in `history.db`: there are no graphs of them.
+  snapshot and a `mobs` event a second with only what changed (`null` removes a field). Not in `history.db`: there are no graphs of them.
 
 Every hook does nothing for an entity that isn't a named mob but read one field. A failure turns
 mob statistics off rather than the game; a mixin that no longer fits the game stops the server
@@ -285,16 +272,12 @@ Lithium because the real one does, and it changes how entities move.
 
 ## History from before recording began
 
-Every page starts with the same title (`PageTitle` in `Section.tsx`), bar Overview and the
-player pages, which have their own.
-
-The server's on, paused and off bands were filled once the same way, from the logs, by
-`relay/backfill-uptime.mjs` (see its header). It also marked paused the empty minutes the mod
-before 2.3.1 reported as ticking at nothing (it only knew `/tick freeze`); the relay now treats
-an empty server ticking at nothing as paused too, whatever the mod says.
-
-```
-node scripts/uptime.mjs ~/Games/EEG-Season-8/data/logs | docker compose run --rm -T relay node /app/backfill-uptime.mjs --write
-```
-
-The relay began recording on 2 Dec 2026; the season began on 18 Nov. `relay/backfill.mjs` filled the gap once: each player's totals from before recording, spread over the hours the server's logs show them online (`scripts/sessions.mjs` reads the logs). So the graphs add up to the totals, and anything before `meta.estimated_before` in `history.db` is an estimate. `--undo` removes it; the files as they were are in `before-backfill/` in the relay's volume.
+Recording began on 2 Dec 2026 (in the Node relay that came before the site moved into the mod;
+its `history.db` and `chat.db` carried straight over); the season began on 18 Nov. A one-off
+script, `relay/backfill.mjs` (in git history before 3.0.0), filled the gap: each player's totals
+from before recording, spread over the hours the server's logs show them online
+(`scripts/sessions.mjs` reads the logs). So the graphs add up to the totals, and anything
+before `meta.estimated_before` in `history.db` is an estimate. The server's on, paused and off
+bands were filled the same way from the logs (`scripts/uptime.mjs`, `relay/backfill-uptime.mjs`).
+The site treats an empty server ticking at nothing as paused, as mods before 2.3.1 only said so
+for `/tick freeze`.

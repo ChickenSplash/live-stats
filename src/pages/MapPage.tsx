@@ -1,7 +1,10 @@
-import { PageTitle } from '../components/Section'
+import { Notice, PageTitle } from '../components/Section'
+import { useSite } from '../lib/site'
 
-// BlueMap's own web app, served by nginx at /map/ (note the slash: /map is this page).
+// BlueMap's own web app, which the site passes through at /map/ (note the slash: /map is this page).
 export function MapPage() {
+  const site = useSite().data
+  if (site && !site.map) return <Notice title="No map">This server doesn’t have BlueMap.</Notice>
   return (
     <PageTitle
       title="Map"

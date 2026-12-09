@@ -1,4 +1,4 @@
-package dev.chickensplash.iconexport;
+package dev.chickensplash.livestats.client;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -134,7 +134,7 @@ final class ExportScreen extends Screen {
         step = Step.DONE;
         try {
             JsonObject index = new JsonObject();
-            // collect.mjs only trusts exports from 1.0.2 on (before it, icons could be swapped).
+            // The site only trusts exports from icon-export 1.0.3 on (before it, icons could be swapped).
             index.addProperty("exporter", IconExport.VERSION);
             index.addProperty("minecraft", SharedConstants.getCurrentVersion().name());
             index.addProperty("size", SIZE);
@@ -144,6 +144,16 @@ final class ExportScreen extends Screen {
         } catch (IOException e) {
             fail("Could not write the index: " + e.getMessage());
             return;
+        }
+        // The button click the site plays: sounds are in the launcher's assets, which only a client has.
+        var click = minecraft.getResourceManager().getResource(Identifier.withDefaultNamespace("sounds/random/click.ogg"));
+        if (click.isPresent()) {
+            try (var in = click.get().open()) {
+                Files.createDirectories(out.resolve("sounds"));
+                Files.copy(in, out.resolve("sounds").resolve("click.ogg"));
+            } catch (IOException e) {
+                IconExport.LOG.warn("Could not save the click sound: {}", e.getMessage());
+            }
         }
         IconExport.LOG.info("Exported {} icons to {}", written, out);
     }
@@ -218,8 +228,10 @@ final class ExportScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (step == Step.DONE) {
-            String message = failure != null ? "Export failed: " + failure : "Exported " + written + " icons to " + out + ". Press Escape.";
-            graphics.centeredText(font, message, width / 2, height / 2, 0xFFFFFFFF);
+            String message = failure != null ? "Export failed: " + failure : "Exported " + written + " icons to " + out;
+            String next = failure != null ? "Press Escape." : "Copy that folder to the server as config/live-stats/icons, then press Escape.";
+            graphics.centeredText(font, message, width / 2, height / 2 - 6, 0xFFFFFFFF);
+            graphics.centeredText(font, next, width / 2, height / 2 + 6, 0xFFFFFFFF);
             return;
         }
         // Scaled so one unit is 4 window pixels whatever the GUI scale: a 16 unit item is then

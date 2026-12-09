@@ -3,6 +3,7 @@ package dev.chickensplash.livestats;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.chickensplash.livestats.site.Reply;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.ChatFormatting;
@@ -38,8 +40,8 @@ import org.slf4j.LoggerFactory;
  * Private messages never pass through here.
  *
  * Players can write from the site too. /web gives a player a one-time link that signs them in
- * there; the relay trades its code for who they are (POST /link) and later posts what they write
- * (POST /say), which shows in game as "[web] &lt;Name&gt; text" and goes out as a "web" event.
+ * there; the site trades its code for who they are ({@link #redeem}) and later passes on what they
+ * write ({@link #say}), which shows in game as "[web] &lt;Name&gt; text" and goes out as a "web" event.
  * Both are checked against the server's own lists every time, so a ban, or being taken off the
  * whitelist, stops them at once. /web signout sends a "signout" event, which ends their sessions.
  *
@@ -56,7 +58,8 @@ final class Chat {
     private final Consumer<String> publish;
     private final Function<UUID, String> nameOf;
     private final Map<String, Pending> codes = new HashMap<>();
-    private final String site;
+    /** Where the website is, for /web's links: from its settings, LIVE_STATS_SITE, or this machine. */
+    private Supplier<String> site = () -> null;
     private MinecraftServer server;
     /** Set while a message from the site is going out, which the game would otherwise echo back as one of its own. */
     private boolean relaying;
@@ -65,8 +68,6 @@ final class Chat {
     Chat(Consumer<String> publish, Function<UUID, String> nameOf) {
         this.publish = publish;
         this.nameOf = nameOf;
-        String site = System.getenv("LIVE_STATS_SITE");
-        this.site = (site == null || site.isBlank() ? "https://eeg.chickensplash.dpdns.org" : site.trim()).replaceFirst("/+$", "");
     }
 
     /** At start-up, before the server exists: the events and the command. */
@@ -120,7 +121,7 @@ final class Chat {
         String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         codes.put(code, new Pending(player.getUUID(), player.getGameProfile().name(), now + CODE_MILLIS));
         // After the #, so it never reaches a server log or another site.
-        String url = site + "/chat#link=" + code;
+        String url = siteUrl() + "/chat#link=" + code;
         Component button = Component.literal("Open the chat").withStyle(style -> style
             .withColor(ChatFormatting.GREEN)
             .withUnderlined(true)
@@ -130,7 +131,7 @@ final class Chat {
             .append(button)
             .append(Component.literal(" (only for you; works once, in the next 5 minutes)").withStyle(ChatFormatting.GRAY)));
         // A test server's fake players can't click, so there it goes in the log too.
-        if (site.startsWith("http://localhost")) LoggerFactory.getLogger("live-stats").info("/web for {}: {}", player.getGameProfile().name(), url);
+        if (url.startsWith("http://localhost")) LoggerFactory.getLogger("live-stats").info("/web for {}: {}", player.getGameProfile().name(), url);
         return 1;
     }
 
@@ -145,32 +146,32 @@ final class Chat {
         return 1;
     }
 
-    /** POST /link {"code"}: who the code was given to, once. */
-    Hub.Reply redeem(JsonObject body) {
+    /** {"code"} from the site: who the code was given to, once. */
+    Reply redeem(JsonObject body) {
         String code = string(body, "code");
         Pending pending = code == null ? null : codes.remove(code);
         if (pending == null || pending.expires < System.currentTimeMillis()) {
-            return Hub.Reply.error(404, "That link has expired or was already used. Type /web in game for a new one.");
+            return Reply.error(404, "That link has expired or was already used. Type /web in game for a new one.");
         }
-        if (!allowed(pending.uuid, pending.name)) return Hub.Reply.error(403, "You're not allowed on the server.");
+        if (!allowed(pending.uuid, pending.name)) return Reply.error(403, "You're not allowed on the server.");
         JsonObject json = new JsonObject();
         json.addProperty("uuid", pending.uuid.toString());
         json.addProperty("name", pending.name);
-        return new Hub.Reply(200, json.toString());
+        return new Reply(200, json.toString());
     }
 
-    /** POST /say {"uuid", "text"}: a message from the site, to everyone in game. */
-    Hub.Reply say(JsonObject body) {
+    /** {"uuid", "text"} from the site: a message to everyone in game. */
+    Reply say(JsonObject body) {
         UUID uuid;
         try {
             uuid = UUID.fromString(string(body, "uuid"));
         } catch (RuntimeException e) {
-            return Hub.Reply.error(400, "uuid and text");
+            return Reply.error(400, "uuid and text");
         }
         String text = clean(string(body, "text"));
         String name = nameOf.apply(uuid);
-        if (text == null || text.isEmpty()) return Hub.Reply.error(400, "uuid and text");
-        if (name == null || !allowed(uuid, name)) return Hub.Reply.error(403, "You're not allowed on the server.");
+        if (text == null || text.isEmpty()) return Reply.error(400, "uuid and text");
+        if (name == null || !allowed(uuid, name)) return Reply.error(403, "You're not allowed on the server.");
 
         Component line = Component.literal("[web] ").withStyle(style -> style
                 .withColor(ChatFormatting.GRAY)
@@ -188,7 +189,24 @@ final class Chat {
         json.addProperty("name", name);
         json.addProperty("text", text);
         send(json);
-        return new Hub.Reply(200, "{}");
+        return new Reply(200, "{}");
+    }
+
+    void siteUrl(Supplier<String> site) {
+        this.site = site;
+    }
+
+    private String siteUrl() {
+        String url = site.get();
+        if (url == null || url.isBlank()) url = System.getenv("LIVE_STATS_SITE");
+        if (url == null || url.isBlank()) url = "http://localhost:" + LiveStats.port();
+        return url.strip().replaceFirst("/+$", "");
+    }
+
+    /** Whether someone may change the site's settings: an operator, by the name the mod knows them by. */
+    boolean admin(UUID uuid) {
+        String name = nameOf.apply(uuid);
+        return name != null && server.getPlayerList().isOp(new NameAndId(uuid, name));
     }
 
     /** Not banned, and on the whitelist if the server has one on. */
@@ -211,8 +229,9 @@ final class Chat {
     }
 
     /**
-     * What the relay must show to post here: LIVE_STATS_SECRET if set, else the contents of
-     * config/live-stats.secret, made on first start and readable only by the server's user.
+     * What a mirror of the site must show to take copies (/api/mirror): LIVE_STATS_SECRET if set,
+     * else the contents of config/live-stats.secret, made on first start and readable only by the
+     * server's user.
      */
     static String secret(MinecraftServer server) throws IOException {
         String set = System.getenv("LIVE_STATS_SECRET");

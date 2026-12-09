@@ -9,17 +9,19 @@ import { Section } from '../components/Section'
 import { Tile } from '../components/Tile'
 import { ranking, type Stats } from '../lib/data'
 import { headlines, records, type Highlight } from '../lib/highlights'
+import { useSite } from '../lib/site'
 
 export function Overview({ stats }: { stats: Stats }) {
   const { players } = stats
   const online = players.filter((player) => player.online)
+  const site = useSite().data
   return (
     <>
       <section className="panel grid gap-6 p-5 sm:p-6 xl:grid-cols-[1fr_1.4fr]">
         <div className="flex flex-col justify-between gap-5">
           <div>
-            <p className="text-xs tracking-wide text-grass uppercase">Survival server</p>
-            <h1 className="pixel mt-1 text-4xl font-bold sm:text-5xl">EEG Season 8</h1>
+            {site?.kicker && <p className="text-xs tracking-wide text-grass uppercase">{site.kicker}</p>}
+            <h1 className="pixel mt-1 min-h-10 text-4xl font-bold sm:min-h-12 sm:text-5xl">{site?.heading}</h1>
             <p className="mt-3 max-w-sm text-dim">
               Every block mined, mob slain and death suffered, for all {players.length} players.
             </p>

@@ -1,44 +1,49 @@
+# The site on the homelab: nginx in front, preferring the live-stats mod in the Minecraft server on
+# the PC (which serves the whole site itself) and falling back to the mirror, a read-only copy it
+# takes from the mod every two minutes, so the site stays up while the PC is off.
 services:
   mc-stats:
-    build: .
+    image: nginx:alpine
     container_name: mc-stats
     hostname: mc-stats
-    networks: [edge, relay]
+    networks: [edge, site]
     restart: unless-stopped
+    depends_on: [mirror]
     environment:
-      # BlueMap's own web server, on the PC with the Minecraft server: live player markers only.
-      BLUEMAP_URL: http://192.168.1.37:8100
+      NGINX_ENVSUBST_FILTER: ^LIVE_STATS_
+      # The mod's website, on the PC with the Minecraft server (ufw there allows only this host).
+      LIVE_STATS_UPSTREAM: 192.168.1.37:8101
     volumes:
-      # Kept current by the PC (~/.local/bin/mc-stats-sync): names, icons and skins from
-      # scripts/collect.mjs, and BlueMap's rendered webroot.
-      - ./sync/data:/srv/data:ro
-      - ./sync/map:/srv/www/map:ro
+      - ./docker/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      # The custom disc resource pack (~/Games/eeg-discs/build.sh puts it here).
+      - ./sync/data/pack:/srv/pack:ro
 
-  # Follows the live-stats mod in the Minecraft server and remembers every player's statistics,
-  # so the site has them while the PC is off. nginx proxies /live/events here.
-  relay:
-    build: relay
-    container_name: mc-stats-relay
-    hostname: mc-stats-relay
-    networks: [relay]
+  # The site with no game: copies the mod's state, history, chat, names and icons, serves them
+  # read-only with everyone offline. ./sync/map is BlueMap's webroot, pushed from the PC.
+  mirror:
+    build: .
+    container_name: mc-stats-mirror
+    hostname: mc-stats-mirror
+    networks: [site]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
       LIVE_STATS_URL: http://192.168.1.37:8101
-      # The mod's config/live-stats.secret, kept in .env beside this file (not in git). Without
-      # it the chat on the site is read-only.
+      # The mod's config/live-stats.secret, kept in .env beside this file (not in git).
       LIVE_STATS_SECRET: ${LIVE_STATS_SECRET:-}
+      MAP: /srv/map
     volumes:
-      - relay_state:/state
+      - mirror_state:/state
+      - ./sync/map:/srv/map:ro
 
 networks:
   # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.
   edge:
     name: edge
     external: true
-  relay:
+  site:
 
 volumes:
-  relay_state:
+  mirror_state:

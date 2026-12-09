@@ -1,36 +1,36 @@
-# The production images on http://localhost:8097: nginx serving dev/data (fill it with
-# `npm run collect -- --server ... --jar ...`, see the README) and, if present, a copy of
-# BlueMap's webroot in dev/map, plus the relay. `npm run dev` proxies /data/, /map/ and /live/
-# here.
+# The homelab's stack on http://localhost:8097, in front of a mod on this PC: the real server's
+# (8101) or the test server's in mod/test (LIVE_STATS_UPSTREAM=host.docker.internal:8111, with
+# LIVE_STATS_SECRET=test-secret). Stop the server to see the mirror take over.
 #
 #   docker compose -f dev/docker-compose.yml up -d --build
 name: mc-stats-dev
 
 services:
   mc-stats:
-    build: ..
-    image: mc-stats:dev
+    image: nginx:alpine
+    depends_on: [mirror]
     environment:
-      # The Minecraft server's BlueMap on this PC, reached through Docker Desktop.
-      BLUEMAP_URL: http://host.docker.internal:8100
+      NGINX_ENVSUBST_FILTER: ^LIVE_STATS_
+      LIVE_STATS_UPSTREAM: ${LIVE_STATS_UPSTREAM:-host.docker.internal:8101}
     ports:
       - '127.0.0.1:8097:80'
     volumes:
-      - ./data:/srv/data:ro
-      - ./map:/srv/www/map:ro
+      - ../docker/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./data/pack:/srv/pack:ro
 
-  relay:
-    build: ../relay
-    image: mc-stats-relay:dev
-    hostname: mc-stats-relay
+  mirror:
+    build: ..
+    image: mc-stats-mirror:dev
+    hostname: mc-stats-mirror
+    read_only: true
     environment:
-      # The live-stats mod in the real server on this PC, or the test server from mod/test:
-      # LIVE_STATS_URL=http://host.docker.internal:8111 docker compose ... up -d
-      LIVE_STATS_URL: ${LIVE_STATS_URL:-http://host.docker.internal:8101}
-      # To write to the chat: that server's config/live-stats.secret.
+      LIVE_STATS_URL: http://${LIVE_STATS_UPSTREAM:-host.docker.internal:8101}
       LIVE_STATS_SECRET: ${LIVE_STATS_SECRET:-}
+      MAP: /srv/map
+      EVERY: ${EVERY:-120}
     volumes:
-      - relay_state:/state
+      - mirror_state:/state
+      - ./map:/srv/map:ro
 
 volumes:
-  relay_state:
+  mirror_state:

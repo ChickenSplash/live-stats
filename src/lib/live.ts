@@ -81,7 +81,7 @@ export type Inventory = {
 }
 
 /**
- * A row of the activity feed, as the relay records it. type is a statistic's type
+ * A row of the activity feed, as the site records it. type is a statistic's type
  * ("minecraft:mined") with stat its entry, or "join" or "leave". A row keeps growing while the
  * player keeps at it: at is when it last did.
  */
@@ -114,7 +114,7 @@ export type PerfSample = {
 }
 
 /**
- * A line of the chat, as the relay keeps it. chat is said in game and web on this site, both
+ * A line of the chat, as the site keeps it. chat is said in game and web on this site, both
  * plain text; game is the server's own (deaths, joins, advancements, /say), styled as the game
  * styles it.
  */
@@ -155,7 +155,7 @@ let feed: Feed = { failed: false }
  */
 let perf: PerfSample[] = []
 const perfListeners = new Set<() => void>()
-/** How many seconds of samples to hold: the relay sends the last two minutes up front. */
+/** How many seconds of samples to hold: the site sends the last two minutes up front. */
 const PERF_KEPT = 120
 let source: EventSource | undefined
 let retry: ReturnType<typeof setTimeout> | undefined
@@ -200,7 +200,7 @@ function merge(stats: Player['stats'], changes: Player['stats']) {
 }
 
 /**
- * The relay's stream (relay/), through nginx: a snapshot of every player, then joins, leaves and
+ * The site's stream (mod/src/.../site/Site.java): a snapshot of every player, then joins, leaves and
  * each second's changed numbers and inventory slots as the live-stats mod (mod/) in the Minecraft server sees them,
  * the feed rows those make, the chat, and "offline" when the server goes away.
  */
