@@ -87,6 +87,11 @@ public final class Mirror {
                     Backup.delete(pulled);
                 }
                 site.load(state(fresh), fresh, freshData);
+                // The mod answers, so nginx sends new requests there again. Pages still following
+                // this copy's stream (they connected while the server was down) would otherwise
+                // stay "offline" for good: end their streams, and they reconnect to the mod.
+                int moved = site.endStreams();
+                if (moved > 0) Site.LOG.info("The mod is back: sent {} open page(s) back to it", moved);
                 if (current != null) Backup.delete(current);
                 if (currentData != null && currentData != freshData) Backup.delete(currentData);
                 current = fresh;
@@ -98,7 +103,26 @@ public final class Mirror {
                 if (!failing) Site.LOG.info("Can't copy from {} ({}), serving the last copy", upstream, e.toString());
                 failing = true;
             }
-            Thread.sleep(every);
+            // While the mod is away, look every few seconds, so pages go back to it soon after it returns.
+            for (long waited = 0; waited < every; waited += PROBE_MS) {
+                Thread.sleep(Math.min(PROBE_MS, every - waited));
+                if (failing && answers(client, upstream)) break;
+            }
+        }
+    }
+
+    private static final long PROBE_MS = 15_000;
+
+    /** Whether the mod's site answers at all (its health check, no secret needed). */
+    private static boolean answers(HttpClient client, String upstream) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(upstream + "/healthz")).timeout(Duration.ofSeconds(5)).build();
+            return client.send(req, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

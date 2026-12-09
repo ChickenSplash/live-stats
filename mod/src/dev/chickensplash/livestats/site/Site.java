@@ -242,6 +242,13 @@ public final class Site {
         }
     }
 
+    /** Ends every open stream (the mirror, once the mod is back); returns how many there were. */
+    synchronized int endStreams() {
+        int n = listeners.size();
+        listeners.forEach(Site::close);
+        return n;
+    }
+
     private static void close(BlockingQueue<String> queue) {
         queue.clear();
         queue.offer(END);
