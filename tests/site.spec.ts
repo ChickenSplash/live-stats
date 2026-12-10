@@ -749,7 +749,7 @@ test('operators change the settings; everyone else is told how', async ({ page }
 })
 
 const MODS = [
-  { id: 'lithium', name: 'Lithium', version: '0.26.4', description: 'No-compromises game logic optimization mod.', authors: ['JellySquid'], url: 'https://modrinth.com/mod/lithium', environment: '*' },
+  { id: 'lithium', name: 'Lithium', version: '0.26.4', description: 'Lithium is a free and open-source optimization mod for Minecraft which makes a wide range of performance improvements to the game, from entity movement to block ticking and chunk loading, without changing how it plays.', authors: ['JellySquid'], url: 'https://modrinth.com/mod/lithium', environment: '*' },
   { id: 'voicechat', name: 'Simple Voice Chat', version: '2.6.27', description: 'Proximity voice chat.', authors: ['henkelmax'], url: 'https://modrepo.de/minecraft/voicechat/overview', environment: '*' },
 ]
 
@@ -762,12 +762,15 @@ test('the mods page lists what the server runs, what players need and what they 
   await go(page, 'Mods')
   await expect(page.getByRole('heading', { name: 'Lithium' })).toBeVisible()
   const voice = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Simple Voice Chat' }) })
-  await expect(voice.getByText('Also needed in your game')).toBeVisible()
+  await expect(voice.getByText('Needed in your game')).toBeVisible()
   const lithium = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Lithium' }) })
-  await expect(lithium.getByText('Also needed in your game')).toHaveCount(0)
+  await expect(lithium.getByText('Needed in your game')).toHaveCount(0)
   await expect(page.getByText('To play here')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Recommended for your game' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Get it ↗' })).toHaveAttribute('href', 'https://modrinth.com/mod/sodium')
+  // Every card the same height, however long its description and whether or not it's marked.
+  const [a, b] = await Promise.all([lithium.boundingBox(), voice.boundingBox()])
+  expect(Math.round(a!.height)).toBe(Math.round(b!.height))
 })
 
 test('operators choose which mods players need and recommend others', async ({ page }) => {
