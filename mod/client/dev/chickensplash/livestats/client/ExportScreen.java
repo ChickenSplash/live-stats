@@ -228,14 +228,26 @@ final class ExportScreen extends Screen {
         }
     }
 
+    /** The strip's height in GUI units, rounded up so it covers every window pixel of it. */
+    private int stripUnits() {
+        int scale = minecraft.getWindow().getGuiScale();
+        return (stripPixels() + scale - 1) / scale;
+    }
+
     /** The strip's height in window pixels: the rows of icons and the margins. */
     private int stripPixels() {
         return rows * CELL + 2 * MARGIN;
     }
 
-    /** Whether the strip's corners, which no icon reaches, are the background colour. */
+    /**
+     * Whether the corners of the icons' area, which no icon reaches, are the background colour.
+     * Inside the area the strip always covers: the GUI is drawn in whole GUI units, so a window
+     * whose width doesn't divide by the GUI scale keeps a pixel or two at its right edge unpainted.
+     */
     private boolean background(NativeImage image, int colour) {
-        int right = image.getWidth() - 1;
+        int scale = minecraft.getWindow().getGuiScale();
+        int painted = image.getWidth() / scale * scale;
+        int right = Math.min(Math.min(painted, image.getWidth()), 2 * MARGIN + columns * CELL) - 1;
         int bottom = Math.min(image.getHeight(), stripPixels()) - 1;
         for (int pixel : new int[] {image.getPixel(0, 0), image.getPixel(right, 0), image.getPixel(0, bottom), image.getPixel(right, bottom)}) {
             if ((pixel | 0xFF000000) != colour) return false;
@@ -272,7 +284,7 @@ final class ExportScreen extends Screen {
         graphics.fill(0, 0, width, height, GREY);
         if (step == Step.DONE) return;
         // The strip in GUI units, rounded up so it covers every window pixel the corners check.
-        int strip = (int) Math.ceil(stripPixels() / minecraft.getWindow().getGuiScale());
+        int strip = stripUnits();
         graphics.fill(0, 0, width, strip, white ? 0xFFFFFFFF : 0xFF000000);
     }
 
@@ -285,7 +297,7 @@ final class ExportScreen extends Screen {
             graphics.centeredText(font, next, width / 2, height / 2 + 6, 0xFFFFFFFF);
             return;
         }
-        int strip = (int) Math.ceil(stripPixels() / minecraft.getWindow().getGuiScale());
+        int strip = stripUnits();
         int done = (white ? pages() : 0) + Math.min(page, pages());
         int middle = strip + (height - strip) / 2;
         graphics.centeredText(font, "Exporting icons: " + done * 100 / (2 * pages()) + "%", width / 2, middle - 6, 0xFFFFFFFF);
