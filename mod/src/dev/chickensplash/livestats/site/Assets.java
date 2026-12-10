@@ -86,9 +86,53 @@ public final class Assets {
         return out;
     }
 
-    /** Builds now and checks every ten minutes, in the background. */
+    /**
+     * Builds now and every ten minutes, in the background, and within about half a minute of a
+     * new icon export being copied in: a cheap look every 15 seconds, rebuilding once the export
+     * folders have stopped changing (so a copy still under way isn't used half done).
+     */
     public void start() {
         worker.scheduleWithFixedDelay(this::refresh, 0, 10, TimeUnit.MINUTES);
+        worker.scheduleWithFixedDelay(this::watchExports, 15, 15, TimeUnit.SECONDS);
+    }
+
+    private String seenExports = null;
+    private String lastLook = null;
+
+    private void watchExports() {
+        String now = exportsSignature();
+        if (seenExports == null) {
+            seenExports = now;
+            lastLook = now;
+            return;
+        }
+        boolean settled = now.equals(lastLook);
+        lastLook = now;
+        if (settled && !now.equals(seenExports)) {
+            seenExports = now;
+            Site.LOG.info("A new icon export was copied in: rebuilding the site's icons");
+            refresh();
+        }
+    }
+
+    /** What the export folders hold, roughly: each one's index.json stamp and how many files. */
+    private String exportsSignature() {
+        StringBuilder out = new StringBuilder();
+        for (Path dir : exports) {
+            out.append(dir.getFileName()).append(':');
+            try (var files = Files.walk(dir)) {
+                out.append(files.count());
+            } catch (IOException | RuntimeException e) {
+                out.append('-');
+            }
+            try {
+                out.append('@').append(Files.getLastModifiedTime(dir.resolve("index.json")).toMillis());
+            } catch (IOException e) {
+                out.append("@-");
+            }
+            out.append(';');
+        }
+        return out.toString();
     }
 
     public void stop() {

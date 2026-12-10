@@ -81,7 +81,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   packs mods bring), from the game's pack list, at start and after each `/reload` or `/datapack`
   change. Each `pack.png` goes to `cache/datapacks/<key>.png` (served at `/data/datapacks/`).
 - **Names, icons, skins, the click** (`Assets.java`, served at `/data/`, built into
-  `config/live-stats/cache`, rebuilt when anything below changes, checked every 10 minutes):
+  `config/live-stats/cache`, rebuilt when anything below changes, checked every 10 minutes, and the export folders every 15 s, rebuilding once a copy has settled):
   - `assets.json`: the game's name for every statistic, item, block and mob, from the server's
     own `en_us.json`, and which of them have an icon.
   - `icons/item/…`, `icons/entity/…`: first choice is the game's own inventory rendering, from

@@ -49,7 +49,7 @@ export function ItemPictures() {
             Copy that whole folder into the server’s <code className="text-ink">config/live-stats</code> folder, as it is
             {state === 'missing' && ' (replacing the old one, if there is one)'}.
           </li>
-          <li>Come back here in about ten minutes: this box will say it’s all set.</li>
+          <li>Refresh this page in a minute: this box will say it’s all set.</li>
         </ol>
       )}
     </section>
