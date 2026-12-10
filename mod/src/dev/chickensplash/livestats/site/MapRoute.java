@@ -59,9 +59,9 @@ public interface MapRoute {
                 if (now - checkedAt > 30_000) {
                     checkedAt = now;
                     try {
-                        HttpRequest probe = HttpRequest.newBuilder(URI.create(root + "/")).timeout(Duration.ofSeconds(2))
-                            .method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
-                        up = client.send(probe, HttpResponse.BodyHandlers.discarding()).statusCode() < 500;
+                        // GET, not HEAD: some BlueMap versions answer HEAD with 400.
+                        HttpRequest probe = HttpRequest.newBuilder(URI.create(root + "/")).timeout(Duration.ofSeconds(2)).GET().build();
+                        up = client.send(probe, HttpResponse.BodyHandlers.discarding()).statusCode() < 400;
                     } catch (IOException e) {
                         up = false;
                     } catch (InterruptedException e) {
