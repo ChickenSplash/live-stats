@@ -92,25 +92,28 @@ function ModCard({ mod, needed }: { mod: ServerMod; needed: boolean }) {
   // footer), so the cards are all the same size whatever each mod says about itself. The whole
   // description is still there, for a hover and for screen readers.
   return (
-    <article className="panel flex h-full gap-3 p-3" title={mod.description || undefined}>
-      <Icon src={modIcon(mod)} className="size-12" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-w-0 items-baseline gap-x-2">
-          <h3 className="pixel min-w-0 truncate text-xl">{mod.name}</h3>
-          <span className="num max-w-[45%] shrink-0 truncate text-xs text-faint">{mod.version}</span>
+    <article className="panel flex h-full flex-col gap-2 p-3" title={mod.description || undefined}>
+      <div className="flex min-w-0 flex-1 gap-3">
+        <Icon src={modIcon(mod)} className="size-12" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 items-baseline gap-x-2">
+            <h3 className="pixel min-w-0 truncate text-xl">{mod.name}</h3>
+            <span className="num max-w-[45%] shrink-0 truncate text-xs text-faint">{mod.version}</span>
+          </div>
+          <p className="line-clamp-3 h-15 text-sm/5 text-dim">{mod.description}</p>
         </div>
-        <p className="line-clamp-3 h-15 text-sm/5 text-dim">{mod.description}</p>
-        <div className="flex h-6 min-w-0 items-center gap-x-3 text-xs text-faint">
-          {needed && (
-            <span className="shrink-0 border border-grass-dim bg-grass-dim/25 px-1.5 py-0.5 text-grass">Needed in your game</span>
-          )}
-          <span className="min-w-0 flex-1 truncate">{mod.authors.length > 0 && `by ${mod.authors.join(', ')}`}</span>
-          {mod.url && (
-            <a href={mod.url} target="_blank" rel="noreferrer noopener" className="shrink-0 text-grass hover:underline">
-              Website ↗
-            </a>
-          )}
-        </div>
+      </div>
+      {/* The bottom line runs the card's full width, from under the icon. */}
+      <div className="flex h-6 min-w-0 items-center gap-x-3 text-xs text-faint">
+        {needed && (
+          <span className="shrink-0 border border-grass-dim bg-grass-dim/25 px-1.5 py-0.5 text-grass">Needed in your game</span>
+        )}
+        <span className="min-w-0 flex-1 truncate">{mod.authors.length > 0 && `by ${mod.authors.join(', ')}`}</span>
+        {mod.url && (
+          <a href={mod.url} target="_blank" rel="noreferrer noopener" className="shrink-0 text-grass hover:underline">
+            Website ↗
+          </a>
+        )}
       </div>
     </article>
   )
@@ -119,15 +122,17 @@ function ModCard({ mod, needed }: { mod: ServerMod; needed: boolean }) {
 function DatapackCard({ pack }: { pack: Datapack }) {
   // The same shape as a mod's card, so the two lists line up.
   return (
-    <article className={`panel flex h-full gap-3 p-3 ${pack.enabled ? '' : 'opacity-60'}`} title={pack.description || undefined}>
-      <Icon src={datapackIcon(pack)} className="size-12" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className="pixel min-w-0 truncate text-xl">{pack.name}</h3>
-        <p className="line-clamp-3 h-15 text-sm/5 text-dim">{pack.description}</p>
-        <div className="flex h-6 min-w-0 items-center gap-x-3 text-xs text-faint">
-          {!pack.enabled && <span className="shrink-0 border border-edge px-1.5 py-0.5">Switched off</span>}
-          {pack.source === 'game' && <span className="shrink-0">Built into the game</span>}
+    <article className={`panel flex h-full flex-col gap-2 p-3 ${pack.enabled ? '' : 'opacity-60'}`} title={pack.description || undefined}>
+      <div className="flex min-w-0 flex-1 gap-3">
+        <Icon src={datapackIcon(pack)} className="size-12" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="pixel min-w-0 truncate text-xl">{pack.name}</h3>
+          <p className="line-clamp-3 h-15 text-sm/5 text-dim">{pack.description}</p>
         </div>
+      </div>
+      <div className="flex h-6 min-w-0 items-center gap-x-3 text-xs text-faint">
+        {!pack.enabled && <span className="shrink-0 border border-edge px-1.5 py-0.5">Switched off</span>}
+        {pack.source === 'game' && <span className="shrink-0">Built into the game</span>}
       </div>
     </article>
   )
