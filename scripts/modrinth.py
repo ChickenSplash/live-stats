@@ -2,7 +2,7 @@
 """Publish Live Stats on Modrinth: the project page (from docs/modrinth.md), icon, gallery, and a
 version from mod/build/jar. Needs MODRINTH_TOKEN in .env (never committed; never printed here).
 
-  scripts/modrinth.py page            # description, tags, links, icon, gallery (gallery only if empty)
+  scripts/modrinth.py page [--new-gallery]   # description, tags, links, icon, gallery (only if empty, unless --new-gallery)
   scripts/modrinth.py version 3.2.3   # upload that jar, changelog from the GitHub release
 """
 import json, pathlib, subprocess, sys, urllib.request, uuid
@@ -43,9 +43,11 @@ def page():
     print('page: description, tags and links set')
     call('PATCH', f'/project/{pid}/icon?ext=png', (ROOT / 'showcase/icon.png').read_bytes(), 'image/png')
     print('page: icon set')
-    if project['gallery']:
-        print(f'page: gallery already has {len(project["gallery"])} images, left as is')
+    if project['gallery'] and '--new-gallery' not in sys.argv:
+        print(f'page: gallery already has {len(project["gallery"])} images, left as is (--new-gallery replaces them)')
         return
+    for image in project['gallery']:
+        call('DELETE', '/project/' + pid + '/gallery?' + urllib.parse.urlencode({'url': image['url']}))
     shots = [('overview', 'Overview', 'Who is on, the server at a glance, and the latest activity.'),
              ('leaderboards', 'Leaderboards', 'Every statistic, ranked.'),
              ('inventory', 'Inventories', 'Laid out as in the game, with its own tooltips.'),
