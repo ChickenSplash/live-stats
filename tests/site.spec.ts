@@ -669,6 +669,25 @@ test('with no named mobs the page says how to get some', async ({ page }) => {
   await expect(page.getByText('No named mobs yet')).toBeVisible()
 })
 
+/** A tenth of a second of silence, as a WAV file. */
+function silentWav(): Buffer {
+  const samples = 4410
+  const wav = Buffer.alloc(44 + samples * 2)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + samples * 2, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(44100, 24)
+  wav.writeUInt32LE(88200, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(samples * 2, 40)
+  return wav
+}
+
 test('a click plays the game\'s click sound, unless turned off', async ({ page }) => {
   await page.addInitScript(() => {
     const played: number[] = []
@@ -679,6 +698,8 @@ test('a click plays the game\'s click sound, unless turned off', async ({ page }
       return start.apply(this, args)
     }
   })
+  // The game's sound can't live in this repo (Mojang's), so a made-up silent one stands in for it.
+  await page.route('/data/sounds/click.ogg', (route) => route.fulfill({ contentType: 'audio/wav', body: silentWav() }))
   await serve(page, stream([steve, alex]))
   await page.goto('/players')
   const played = () => page.evaluate(() => (window as unknown as { played: number[] }).played.length)
@@ -833,7 +854,7 @@ test('operators see on Settings whether the item pictures are set up, and how to
   await assetsWith(page, (assets) => ({
     ...assets,
     jar: { ...assets.jar, rendered: state === 'none' || state === 'flat' ? null : '2026-12-10T00:00:00Z' },
-    icons: { ...assets.icons, item: state === 'none' ? [] : assets.icons.item },
+    icons: { ...assets.icons, item: state === 'none' ? [] : ['minecraft:stone', 'minecraft:dirt'] },
     missing: state === 'missing' ? ['minecraft:stone', 'minecraft:dirt', 'minecraft:oak_log', 'minecraft:sand'] : [],
   }))
   // Nobody else hears about it: not on the overview, nor on Settings when not an operator.
