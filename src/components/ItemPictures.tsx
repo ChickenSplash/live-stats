@@ -46,9 +46,8 @@ export function ItemPictures() {
             In your game folder you’ll find a new folder called <code className="text-ink">live-stats-icons</code>.
           </li>
           <li>
-            Copy it to the server, into <code className="text-ink">config/live-stats</code>, and rename it to{' '}
-            <code className="text-ink">icons</code>
-            {state === 'missing' && ' (replace the old one)'}.
+            Copy that whole folder into the server’s <code className="text-ink">config/live-stats</code> folder, as it is
+            {state === 'missing' && ' (replacing the old one, if there is one)'}.
           </li>
           <li>Come back here in about ten minutes: this box will say it’s all set.</li>
         </ol>

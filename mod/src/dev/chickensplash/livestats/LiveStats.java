@@ -177,7 +177,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             assets = new Assets(
                 config.resolve("cache"),
                 () -> MinecraftServer.class.getClassLoader().getResourceAsStream("assets/minecraft/lang/en_us.json"),
-                config.resolve("icons"),
+                List.of(config.resolve("live-stats-icons"), config.resolve("icons")),
                 () -> clientJar(server),
                 () -> {
                     List<String> ids = ask(server, () -> players.keySet().stream().map(UUID::toString).toList());

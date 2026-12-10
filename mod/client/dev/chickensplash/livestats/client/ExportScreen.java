@@ -292,7 +292,7 @@ final class ExportScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (step == Step.DONE) {
             String message = failure != null ? "Export failed: " + failure : "Exported " + written + " icons to " + out;
-            String next = failure != null ? "Press Escape." : "Copy that folder to the server as config/live-stats/icons, then press Escape.";
+            String next = failure != null ? "Press Escape." : "Copy the live-stats-icons folder into the server's config/live-stats folder, then press Escape.";
             graphics.centeredText(font, message, width / 2, height / 2 - 6, 0xFFFFFFFF);
             graphics.centeredText(font, next, width / 2, height / 2 + 6, 0xFFFFFFFF);
             return;

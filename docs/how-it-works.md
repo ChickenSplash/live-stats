@@ -85,7 +85,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   - `assets.json`: the game's name for every statistic, item, block and mob, from the server's
     own `en_us.json`, and which of them have an icon.
   - `icons/item/…`, `icons/entity/…`: first choice is the game's own inventory rendering, from
-    an icon export (below) copied into `config/live-stats/icons`. Otherwise a flat texture from a
+    an icon export (below) copied into `config/live-stats/live-stats-icons` (or `icons`). Otherwise a flat texture from a
     Minecraft client jar if there is one (`config/live-stats/client.jar`, put there by hand; never BlueMap's, so the site
     looks the same with or without it); otherwise none, and the page shows an empty square. Things with no item of
     their own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed
@@ -103,7 +103,8 @@ client's `mods/` (it needs Fabric API there) adds an **Export icons** button at 
 item a page of 48 at a time on black and then white, photographs both, works out each pixel's
 colour and transparency from the pair, and saves `live-stats-icons/<namespace>/<item>.png` in the
 game folder, with `index.json` saying which version made it and when, and the click sound.
-Copy that folder to the server as `config/live-stats/icons`; the site picks it up within ten
+Copy that folder into the server's `config/live-stats` folder as it is (or as `icons`, the
+older name: the newest export of the two is used); the site picks it up within ten
 minutes. Export again after a Minecraft update. Exports from before icon-export 1.0.3 (the old
 separate mod) are ignored: they could swap icons.
 

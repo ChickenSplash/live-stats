@@ -65,15 +65,15 @@ again if a later Minecraft update adds items the pictures don't have yet.
 
 1. Put the same jar (and Fabric API) in a client's `mods/`, join any world and press **Export
    icons** at the bottom of the pause menu.
-2. Copy the `live-stats-icons` folder from the game folder to the server as
-   `config/live-stats/icons`. The site picks it up within ten minutes.
+2. Copy the `live-stats-icons` folder from the game folder into the server's `config/live-stats`
+   folder, as it is. The site picks it up within ten minutes.
 
 Export again after a Minecraft update.
 
 ## Where its data lives
 
 - `<world>/live-stats/`: history, chat and named mobs, so world backups include them
-- `config/live-stats/`: `site.json`, `icons/`, and `cache/` (safe to delete)
+- `config/live-stats/`: `server.json`, `site.json`, `live-stats-icons/` (the icon export), and `cache/` (safe to delete)
 
 ## Privacy
 

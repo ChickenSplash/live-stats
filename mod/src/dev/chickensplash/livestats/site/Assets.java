@@ -56,7 +56,9 @@ public final class Assets {
 
     private final Path out;
     private final Supplier<InputStream> lang;
-    private final Path export;
+    /** Where an icon export may be copied to; the newest one there is used ({@link #pickExport}). */
+    private final List<Path> exports;
+    private volatile Path export;
     private final Supplier<Path> texturesJar;
     private final Supplier<Collection<String>> players;
     private final Collection<String> items;
@@ -69,11 +71,12 @@ public final class Assets {
      * copied to. texturesJar: a client jar for flat textures, or null. players: every uuid, for skins.
      * items: every item the server has ("minecraft:stone"), to tell when the export lacks some.
      */
-    public Assets(Path out, Supplier<InputStream> lang, Path export, Supplier<Path> texturesJar, Supplier<Collection<String>> players,
+    public Assets(Path out, Supplier<InputStream> lang, List<Path> exports, Supplier<Path> texturesJar, Supplier<Collection<String>> players,
                   Collection<String> items) {
         this.out = out;
         this.lang = lang;
-        this.export = export;
+        this.exports = List.copyOf(exports);
+        this.export = this.exports.get(0);
         this.texturesJar = texturesJar;
         this.players = players;
         this.items = List.copyOf(items);
@@ -93,6 +96,7 @@ public final class Assets {
     }
 
     private void refresh() {
+        export = pickExport();
         try {
             build();
         } catch (IOException | RuntimeException e) {
@@ -107,6 +111,29 @@ public final class Assets {
     }
 
     // ---- Names and icons ----
+
+    /**
+     * The newest export among the places it may be (by when it was made), else the first place.
+     * So the folder can be copied as the game names it (live-stats-icons) or as icons, the name
+     * before 3.2.3, with nothing to rename.
+     */
+    private Path pickExport() {
+        Path best = exports.get(0);
+        String newest = "";
+        for (Path dir : exports) {
+            try {
+                JsonObject index = JsonParser.parseString(Files.readString(dir.resolve("index.json"))).getAsJsonObject();
+                String made = index.get("exported").getAsString();
+                if (made.compareTo(newest) > 0) {
+                    newest = made;
+                    best = dir;
+                }
+            } catch (IOException | RuntimeException e) {
+                // Not an export.
+            }
+        }
+        return best;
+    }
 
     /** The icon export, if there is one to trust: when it was made, or null. */
     private String exported() {
