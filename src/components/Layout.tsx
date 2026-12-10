@@ -4,6 +4,7 @@ import { formatAgo } from '../lib/format'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
 import { Brand, MobileNav, Sidebar } from './Nav'
+import { Scrollbar } from './Scrollbar'
 
 /**
  * A sidebar down the left on wide screens with the page centred in the space beside it; on
@@ -13,6 +14,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { data } = useStats()
   return (
     <div className="flex min-h-dvh">
+      <Scrollbar page />
       <Sidebar />
       <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 px-4 py-5 sm:px-6 lg:py-8">
         {/* The menu button on the same side the sidebar comes from. */}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { ScrollArea } from './Scrollbar'
 
 type Option = { value: string; label: string }
 
@@ -119,7 +120,7 @@ export function Select(props: {
               />
             </label>
           )}
-          <ul ref={list} id={id} role="listbox" aria-label={label} className="max-h-72 overflow-y-auto p-1">
+          <ScrollArea as="ul" ref={list} id={id} role="listbox" aria-label={label} className="max-h-72" innerClassName="p-1">
             {shown.map((option, i) => (
               <li
                 key={option.value}
@@ -135,7 +136,7 @@ export function Select(props: {
               </li>
             ))}
             {shown.length === 0 && <li className="px-2 py-2 text-sm text-faint">No match</li>}
-          </ul>
+          </ScrollArea>
         </div>
       )}
     </div>

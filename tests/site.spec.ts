@@ -590,8 +590,16 @@ test("signing in with /web's link, then writing in the chat", async ({ page }) =
   await box.press('Enter')
   await expect(box).toHaveValue('')
   expect(sent).toEqual(['hello from the site'])
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(box).toHaveCount(0)
+  // Signing out is on Settings, under Account, not beside the box.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+  await page.goto('/settings')
+  const account = page.getByRole('region', { name: 'Account' })
+  await expect(account).toContainText('Signed in as')
+  await expect(account).toContainText('Steve')
+  await account.getByRole('button', { name: 'Sign out' }).click()
+  await expect(account).toContainText('Not signed in')
+  await page.goto('/chat')
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
   await expect(page.getByText('type /web in game')).toBeVisible()
 })
 
@@ -747,12 +755,12 @@ test('operators change the settings; everyone else is told how', async ({ page }
   await page.goto('/settings')
   // Everyone has the click sound; only operators the site's own settings.
   await expect(page.getByRole('button', { name: 'Click sounds' })).toBeVisible()
-  await expect(page.getByText(/type \/web in game/)).toBeVisible()
+  await expect(page.getByText(/type \/web in game/i)).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
 
   me = { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: false }
   await page.reload()
-  await expect(page.getByText(/isn’t an operator/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Account' })).toContainText('Steve')
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
 
   me = { ...me, admin: true }
@@ -863,7 +871,7 @@ test('operators see on Settings whether the item pictures are set up, and how to
   await expect(page.getByText(/Item pictures/)).toHaveCount(0)
   await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: false } }))
   await page.goto('/settings')
-  await expect(page.getByText(/isn’t an operator/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Account' })).toContainText('Steve')
   await expect(page.getByText(/Item pictures/)).toHaveCount(0)
 
   await page.unroute('/api/chat/me')

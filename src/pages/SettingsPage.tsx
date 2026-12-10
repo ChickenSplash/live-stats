@@ -1,22 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { ItemPictures } from '../components/ItemPictures'
 import { PageTitle } from '../components/Section'
 import { SoundToggle } from '../components/SoundToggle'
-import { useMe } from '../lib/chat'
+import { useChatActions, useMe } from '../lib/chat'
 import { modIcon, useMods } from '../lib/mods'
 import { FIELDS, useSaveSettings, useSite, type ClientMod, type SiteSettings, type TextSettings } from '../lib/site'
 
 /**
- * Settings. Everyone gets this browser's own (the click sound). The site's settings (what it calls
- * itself, the mods lists) are for the server's operators: they sign in as for the chat (/web in
- * game), and the server checks they're an operator every time they save.
+ * Settings. Everyone gets who they're signed in as and this browser's own (the click sound). The
+ * site's settings (what it calls itself, the mods lists) are for the server's operators: they sign
+ * in as for the chat (/web in game), and the server checks they're an operator every time they save.
  */
 export function SettingsPage() {
   return (
     <PageTitle title="Settings">
       <div className="flex flex-col gap-4">
+        <Account />
         <section aria-labelledby="browser-settings" className="panel flex flex-col gap-3 p-5">
           <div>
             <h2 id="browser-settings" className="pixel text-xl font-medium">
@@ -32,7 +33,62 @@ export function SettingsPage() {
   )
 }
 
-/** The site's own settings, for operators; anyone else is told how they'd get to them. */
+/** Who this browser is signed in as (for the chat, and the site's settings), and signing out; or how to sign in. */
+function Account() {
+  const { data: me, isPending } = useMe()
+  const { signOut } = useChatActions()
+  const player = me?.player
+  return (
+    <section aria-labelledby="account" className="panel flex flex-col gap-3 p-5">
+      <div>
+        <h2 id="account" className="pixel text-xl font-medium">
+          Account
+        </h2>
+        <p className="text-sm text-dim">Signing in lets you write in the chat. Operators also get the site’s settings below.</p>
+      </div>
+      {isPending ? (
+        <p className="text-sm text-faint">Loading…</p>
+      ) : player ? (
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex min-w-0 items-center gap-3">
+            <Head player={player} className="size-10" />
+            <span className="min-w-0">
+              <span className="block text-xs text-faint">Signed in as</span>
+              <span className="pixel block truncate">{player.name}</span>
+            </span>
+            {me.admin && (
+              <span className="pixel shrink-0 border border-grass-dim px-1.5 text-[10px] text-grass uppercase">Operator</span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => signOut.mutate()}
+            disabled={signOut.isPending}
+            className="tab h-10 shrink-0 px-4 disabled:opacity-50"
+          >
+            Sign out
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <span className="pixel grid size-10 shrink-0 place-items-center border-2 border-edge bg-ground text-faint" aria-hidden>
+            ?
+          </span>
+          <p className="text-sm text-dim">
+            Not signed in. Type <kbd className="pixel text-ink">/web</kbd> in game and open the link it gives you.
+          </p>
+        </div>
+      )}
+      {signOut.isError && (
+        <p role="alert" className="text-sm text-redstone">
+          {signOut.error.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** The site's own settings, for operators; nothing for anyone else (Account says how to sign in). */
 function ServerSettings() {
   const { data: me, isPending } = useMe()
   const { data: site } = useSite()
@@ -40,21 +96,7 @@ function ServerSettings() {
   let notice
   if (isPending || !site) notice = 'Loading…'
   else if (site.mirror) notice = 'The server is offline. Its operators can change the site’s settings while it’s running.'
-  else if (!me?.player) {
-    notice = (
-      <>
-        The server’s operators can change the site’s settings here: type <kbd className="pixel text-ink">/web</kbd> in game and
-        open the link it gives you, then come back.
-      </>
-    )
-  } else if (!me.admin) {
-    notice = (
-      <>
-        You’re signed in as {me.player.name}, who isn’t an operator on the server, so the site’s settings are for others to
-        change. <Link to="/" className="text-grass hover:underline">Back to the overview</Link>
-      </>
-    )
-  }
+  else if (!me?.admin) return null
   if (notice) {
     return (
       <section aria-label="Server settings" className="panel p-5">

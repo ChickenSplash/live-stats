@@ -3,6 +3,7 @@ import { NavLink } from 'react-router'
 import { ItemGlyph } from './ItemGlyph'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
+import { ScrollArea } from './Scrollbar'
 import { useSite } from '../lib/site'
 
 /** Each page and the item it's shown with, from the game's own icons (stand-ins after the first). */
@@ -47,7 +48,7 @@ function SidebarBody({ close }: { close?: () => void }) {
   // The Map tab only with a BlueMap to show. Settings is for everyone (the click sound); the site's own settings in it are for operators.
   const pages = [...NAV.filter((item) => item.to !== '/map' || site?.map), SETTINGS]
   return (
-    <div className="flex h-full flex-col gap-5 p-4">
+    <div className="flex min-h-full flex-col gap-5 p-4">
       <div className="flex items-center justify-between gap-3">
         <Brand onClick={close} />
         {close && (
@@ -80,8 +81,10 @@ function SidebarBody({ close }: { close?: () => void }) {
 /** The sidebar that stays beside the page on wide screens; narrower ones get MobileNav. */
 export function Sidebar() {
   return (
-    <aside className="sticky top-0 h-dvh w-60 shrink-0 overflow-y-auto border-r-2 border-edge bg-panel max-lg:hidden">
-      <SidebarBody />
+    <aside className="sticky top-0 h-dvh w-60 shrink-0 border-r-2 border-edge bg-panel max-lg:hidden">
+      <ScrollArea className="h-full">
+        <SidebarBody />
+      </ScrollArea>
     </aside>
   )
 }
@@ -120,9 +123,11 @@ export function MobileNav() {
         aria-label="Menu"
         // A press on the backdrop lands on the dialog itself; one on the sidebar lands inside it.
         onClick={(event) => event.target === event.currentTarget && close()}
-        className="panel fixed inset-y-0 right-auto left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] -translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:-translate-x-full"
+        className="panel fixed inset-y-0 right-auto left-0 m-0 h-dvh max-h-none w-72 overflow-hidden max-w-[85vw] -translate-x-full p-0 text-ink transition-[translate,display,overlay] transition-discrete duration-200 ease-out backdrop:bg-black/60 open:translate-x-0 motion-reduce:transition-none starting:open:-translate-x-full"
       >
-        <SidebarBody close={close} />
+        <ScrollArea className="h-full">
+          <SidebarBody close={close} />
+        </ScrollArea>
       </dialog>
     </>
   )

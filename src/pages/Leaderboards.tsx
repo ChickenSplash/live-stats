@@ -5,6 +5,7 @@ import { Head } from '../components/Head'
 import { Icon } from '../components/Icon'
 import { Num } from '../components/Num'
 import { Rank } from '../components/Rank'
+import { ScrollArea } from '../components/Scrollbar'
 import { Notice, PageTitle } from '../components/Section'
 import { categories, type Category } from '../lib/categories'
 import { entries, findCategory, ranking, total, value, type Stats } from '../lib/data'
@@ -81,7 +82,7 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
             className="w-full border-2 border-edge bg-ground px-2.5 py-1.5 text-sm placeholder:text-faint focus:border-grass focus:outline-none"
           />
         </label>
-        <ul className="max-h-72 overflow-y-auto p-1.5 md:max-h-[calc(100dvh-16rem)]" aria-label="Statistics">
+        <ScrollArea as="ul" className="max-h-72 md:max-h-[calc(100dvh-16rem)]" innerClassName="p-1.5" aria-label="Statistics">
           {all !== undefined && !filter && (
             <StatLink selected={selected === null} search="" label={all} total={list.reduce((s, e) => s + e.n, 0)} format={formatCount} />
           )}
@@ -98,7 +99,7 @@ function Board({ stats, category }: { stats: Stats; category: Category }) {
             />
           ))}
           {shown.length === 0 && <li className="p-3 text-sm text-faint">No match</li>}
-        </ul>
+        </ScrollArea>
       </div>
 
       <section className="panel flex flex-col gap-4 p-4 sm:p-5" aria-live="polite">

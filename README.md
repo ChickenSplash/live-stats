@@ -51,7 +51,7 @@ page while signed in with `/web` as a server operator.
 
 Everything works over plain HTTP, signing in with `/web` included. Over HTTP, though, the sign-in
 cookie travels unencrypted, so someone on the same network (public Wi-Fi, say) could copy it and
-chat as that player, or change the site's settings if they're an operator, until they sign out.
+chat as that player, or change the site's settings if they're an operator, until they sign out (Settings, under Account).
 For that to be safe, put the site behind a reverse proxy with a certificate (Caddy, nginx, a
 Cloudflare tunnel) that sends `X-Forwarded-Proto: https`, and set the site's public address to
 the `https://` one: the cookie is then marked secure.

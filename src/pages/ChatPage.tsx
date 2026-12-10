@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, 
 import { Link } from 'react-router'
 import { Head } from '../components/Head'
 import { Runs } from '../components/Runs'
+import { ScrollArea } from '../components/Scrollbar'
 import { Notice, PageTitle } from '../components/Section'
 import { arrive } from '../lib/arrive'
 import { olderChat, useChatActions, useMe } from '../lib/chat'
@@ -122,7 +123,8 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
   }
 
   return (
-    <ol
+    <ScrollArea
+      as="ol"
       ref={box}
       aria-label="Chat"
       onScroll={(event) => {
@@ -133,7 +135,8 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
       }}
       // As tall as the space left down to the footer, however many lines there are: contain-size
       // keeps the lines from making the page itself taller.
-      className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2 contain-size sm:p-3"
+      className="flex-1 contain-size"
+      innerClassName="flex flex-col gap-0.5 p-2 sm:p-3"
     >
       {hasOlder && (
         <li className="self-center pb-2">
@@ -146,7 +149,7 @@ function Log({ lines: latest }: { lines: ChatLine[] }) {
       {lines.map((line, i) => (
         <Line key={line.id} line={line} before={lines[i - 1]} highest={highest} />
       ))}
-    </ol>
+    </ScrollArea>
   )
 }
 
@@ -216,7 +219,7 @@ function dayName(at: Date) {
 /** Where a signed-in player writes; for everyone else, how to sign in. */
 function Composer({ online }: { online: boolean }) {
   const { data: me } = useMe()
-  const { send, signOut } = useChatActions()
+  const { send } = useChatActions()
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
@@ -270,10 +273,6 @@ function Composer({ online }: { online: boolean }) {
         ) : (
           <span>Shows in game as [web] &lt;{player.name}&gt;</span>
         )}
-        <span aria-hidden>·</span>
-        <button type="button" onClick={() => signOut.mutate()} className="underline-offset-2 hover:text-ink hover:underline">
-          Sign out
-        </button>
         {text.length > MAX_LENGTH - 40 && <span className="num ml-auto font-normal">{MAX_LENGTH - text.length} left</span>}
       </p>
     </form>
