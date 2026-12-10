@@ -4,7 +4,7 @@
   "version": "3.2.0",
   "name": "Live Stats",
   "description": "A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "authors": ["ChickenSplash"],
   "contact": {
     "homepage": "https://github.com/ChickenSplash/mc-stats",
@@ -20,6 +20,7 @@
   "jars": [{ "file": "META-INF/jars/sqlite-jdbc.jar" }],
   "depends": {
     "fabricloader": ">=0.16",
+    "minecraft": "~26.3",
     "fabric-api": "*",
     "java": ">=25"
   },

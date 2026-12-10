@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111214">
+  <title>Live Stats · a website for your Minecraft server</title>
+  <meta name="description" content="A Fabric mod that turns your Minecraft server into its own website: live player statistics, inventories, history, chat both ways, named mobs and performance. One jar, nothing else to run.">
+  <meta property="og:title" content="Live Stats">
+  <meta property="og:description" content="A website for your Minecraft server, served by the server itself. One jar, nothing else to run.">
+  <meta property="og:image" content="shots/overview.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+    @font-face { font-family: 'Monocraft'; src: url('fonts/monocraft-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Monocraft'; src: url('fonts/monocraft-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('fonts/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+    :root {
+      --ground: #111214; --panel: #1a1b1e; --raised: #222428; --edge: #33363c; --edge-hi: #4b4f57;
+      --ink: #e9e7e2; --dim: #9b9fa7; --faint: #6b6f77;
+      --grass: #6fcf4b; --grass-dim: #3e7d2a; --gold: #f3c74a; --redstone: #e5484d;
+      --pixel: 'Monocraft', ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html {
+      background: var(--ground);
+      background-image:
+        linear-gradient(rgb(255 255 255 / 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(255 255 255 / 0.018) 1px, transparent 1px);
+      background-size: 32px 32px;
+      scroll-behavior: smooth;
+    }
+    body { margin: 0; color: var(--ink); font: 16px/1.6 'Inter', ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    a { color: var(--grass); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--grass); outline-offset: 2px; }
+    h1, h2, h3 { font-family: var(--pixel); font-weight: 700; line-height: 1.15; margin: 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+    /* Header */
+    header { border-bottom: 2px solid var(--edge); background: rgb(17 18 20 / 0.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+    header .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-family: var(--pixel); font-weight: 700; font-size: 20px; }
+    .brand img { width: 32px; height: 32px; image-rendering: pixelated; }
+    header nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+    header nav a { color: var(--dim); }
+    header nav a:hover { color: var(--ink); text-decoration: none; }
+
+    /* Buttons, as the site's: square, bordered, a bottom shadow like the game's */
+    .btn {
+      display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px;
+      font-family: var(--pixel); font-size: 16px; color: var(--ink);
+      background: var(--raised); border: 2px solid var(--edge-hi); box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.35);
+    }
+    .btn:hover { border-color: var(--dim); text-decoration: none; }
+    .btn.primary { background: var(--grass-dim); border-color: var(--grass); }
+    .btn.primary:hover { background: #4a9233; }
+    .btn[aria-disabled='true'] { opacity: 0.45; pointer-events: none; }
+    .btn small { font-family: 'Inter', sans-serif; font-size: 12px; color: var(--dim); }
+
+    /* Hero */
+    .hero { padding: 72px 0 40px; text-align: center; }
+    .kicker { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--grass); }
+    .hero h1 { font-size: clamp(40px, 7vw, 76px); margin: 12px 0 18px; }
+    .hero p.lead { max-width: 680px; margin: 0 auto; font-size: 19px; color: var(--dim); }
+    .hero .ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 32px 0 14px; }
+    .meta { font-size: 14px; color: var(--faint); }
+    .frame { border: 2px solid var(--edge); background: var(--panel); padding: 8px; box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); }
+    .hero .frame { margin-top: 48px; }
+
+    /* Feature grid */
+    section { padding: 64px 0; }
+    section > .wrap > h2 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 12px; }
+    section > .wrap > p.sub { color: var(--dim); max-width: 640px; margin: 0 0 36px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .tile { background: var(--panel); border: 2px solid var(--edge); padding: 20px; }
+    .tile h3 { font-size: 17px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .tile h3::before { content: ''; width: 10px; height: 10px; background: var(--grass); flex: none; }
+    .tile p { margin: 0; color: var(--dim); font-size: 15px; }
+
+    /* Showcase rows */
+    .row { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; padding: 40px 0; }
+    .row:nth-child(even) { grid-template-columns: 7fr 5fr; }
+    .row:nth-child(even) .copy { order: 2; }
+    .row h3 { font-size: 26px; margin-bottom: 12px; }
+    .row p { color: var(--dim); margin: 0 0 10px; }
+    @media (max-width: 860px) {
+      .row, .row:nth-child(even) { grid-template-columns: 1fr; gap: 20px; }
+      .row:nth-child(even) .copy { order: 0; }
+      header nav a:not(.keep) { display: none; }
+    }
+
+    /* Install */
+    ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; counter-reset: step; }
+    ol.steps li { counter-increment: step; display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-items: start; background: var(--panel); border: 2px solid var(--edge); padding: 18px 20px; }
+    ol.steps li::before {
+      content: counter(step); font-family: var(--pixel); font-size: 20px; color: var(--gold);
+      width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid var(--gold);
+    }
+    ol.steps strong { display: block; margin-bottom: 2px; }
+    ol.steps span { color: var(--dim); }
+    code { font-family: var(--pixel); font-size: 0.9em; background: var(--ground); border: 1px solid var(--edge); padding: 1px 6px; color: var(--ink); }
+    .req { margin-top: 20px; color: var(--dim); font-size: 15px; }
+
+    /* FAQ */
+    details { background: var(--panel); border: 2px solid var(--edge); margin-bottom: 10px; }
+    summary { cursor: pointer; padding: 16px 20px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font-family: var(--pixel); color: var(--grass); }
+    details[open] summary::after { content: '−'; }
+    details p { margin: 0; padding: 0 20px 18px; color: var(--dim); }
+
+    footer { border-top: 2px solid var(--edge); padding: 32px 0 48px; color: var(--faint); font-size: 14px; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+    footer p { margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#"><img src="icon.png" alt="" width="32" height="32">Live Stats</a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a class="keep" href="https://github.com/ChickenSplash/mc-stats">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <div class="kicker">Fabric mod · server side</div>
+        <h1>Your server,<br>live on the web</h1>
+        <p class="lead">Live Stats turns your Minecraft server into its own website: every player's statistics updating each second, their inventories, history graphs, the chat both ways and how the server is coping. One jar, nothing else to run.</p>
+        <div class="ctas">
+          <a class="btn primary" href="https://github.com/ChickenSplash/mc-stats/releases/latest">Download <small>.jar</small></a>
+          <!-- Fill in once the listings are live. -->
+          <a class="btn" href="#" aria-disabled="true">Modrinth <small>soon</small></a>
+          <a class="btn" href="#" aria-disabled="true">CurseForge <small>soon</small></a>
+        </div>
+        <div class="meta">Minecraft 26.3 · Fabric · GPL-3.0</div>
+        <div class="frame"><img src="shots/overview.png" alt="The overview page: server totals, players online now, and records" width="2880" height="1800"></div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>Everything the server knows</h2>
+        <p class="sub">The mod reads straight from the running game, so nothing waits for a save or a sync.</p>
+        <div class="grid">
+          <div class="tile"><h3>Live statistics</h3><p>Every statistic for every player who has ever joined, updating once a second, with leaderboards and records.</p></div>
+          <div class="tile"><h3>Inventories</h3><p>What each player carries, laid out as in the game, with the game's own tooltips, enchantments and wear.</p></div>
+          <div class="tile"><h3>History</h3><p>Graph any statistic over a day, a month or all time, and watch the live activity feed.</p></div>
+          <div class="tile"><h3>Chat both ways</h3><p>Read the game's chat on the site. Players type <code>/web</code> in game to sign in and write back.</p></div>
+          <div class="tile"><h3>Named mobs</h3><p>Name-tag a mob and it gets statistics of its own: where it's been, what it's done and how it died.</p></div>
+          <div class="tile"><h3>Performance</h3><p>Tick rate, tick time, CPU, memory, entities and uptime, live and over 90 days.</p></div>
+          <div class="tile"><h3>Mods page</h3><p>The server's mods and data packs, listed by themselves, with the ones players need marked.</p></div>
+          <div class="tile"><h3>BlueMap</h3><p>If BlueMap is installed, its map appears on the same site, at the same address.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="row">
+          <div class="copy">
+            <h3>Inventories, as the game draws them</h3>
+            <p>Armour, offhand, the hotbar with the held slot, counts that flash as they change and durability bars. Point at an item for its tooltip, in the game's own words and colours.</p>
+          </div>
+          <div class="frame"><img src="shots/inventory.png" alt="A player's page with their inventory and a sword's tooltip" width="2880" height="1800"></div>
+        </div>
+        <div class="row">
+          <div class="copy">
+            <h3>Leaderboards for every statistic</h3>
+            <p>One tab for each section of the in-game Statistics screen, with an "everything" board for blocks, items and mobs.</p>
+          </div>
+          <div class="frame"><img src="shots/leaderboards.png" alt="The Mined leaderboard" width="2880" height="1800"></div>
+        </div>
+        <div class="row">
+          <div class="copy">
+            <h3>The chat, from anywhere</h3>
+            <p>Deaths, advancements and joins in the game's colours. Signing in checks bans and the whitelist every time, and private messages never leave the game.</p>
+          </div>
+          <div class="frame"><img src="shots/chat.png" alt="The chat page" width="2880" height="1800"></div>
+        </div>
+        <div class="row">
+          <div class="copy">
+            <h3>See lag before players do</h3>
+            <p>Measured from its own thread once a second, so a server stuck in a long tick still reports. Meters turn gold, then red, as things get strained.</p>
+          </div>
+          <div class="frame"><img src="shots/performance.png" alt="The performance page with live tick times" width="2880" height="1800"></div>
+        </div>
+        <div class="row">
+          <div class="copy">
+            <h3>What to install to join</h3>
+            <p>The Mods page lists the server's mods and data packs by itself. Operators tick the ones players need and add recommended client mods, right on the site.</p>
+          </div>
+          <div class="frame"><img src="shots/mods.png" alt="The mods page" width="2880" height="1800"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="wrap">
+        <h2>Install in a minute</h2>
+        <p class="sub">No database, no web server, no second program.</p>
+        <ol class="steps">
+          <li><div><strong>Drop the jar in <code>mods/</code></strong><span>On the server, next to Fabric API. Players don't need it.</span></div></li>
+          <li><div><strong>Start the server</strong><span>The site is on port <code>8101</code>. Change it with <code>LIVE_STATS_PORT</code>.</span></div></li>
+          <li><div><strong>Name it on the Settings page</strong><span>Type <code>/web</code> in game as an operator, open the link and give the site its name, tagline and join address.</span></div></li>
+        </ol>
+        <p class="req">Needs Minecraft 26.3, Fabric Loader 0.16 or later, Fabric API and Java 25. Full details in the <a href="https://github.com/ChickenSplash/mc-stats#readme">README</a>.</p>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <h2 style="margin-bottom:28px">Questions</h2>
+        <details><summary>Do players need the mod?</summary><p>No. It runs on the server. In a game client the same jar only adds an Export icons button, which draws every item's icon for the site.</p></details>
+        <details><summary>Will it slow my server down?</summary><p>The game half reads counters the server already keeps, once a second. The website runs on its own threads and never touches the game.</p></details>
+        <details><summary>Where is the data kept?</summary><p>History, chat and named mobs live in the world folder, so your world backups already include them. Settings are in <code>config/live-stats/</code>.</p></details>
+        <details><summary>Does it need HTTPS?</summary><p>Only for signing in to the chat. Everything else works over plain HTTP. Put it behind Caddy, nginx or a Cloudflare tunnel to have both.</p></details>
+        <details><summary>Is it safe to make public?</summary><p>The site is read-only except for chat and operator settings. Everything players see in game is shown, never private messages. Let your players know their stats are public.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Live Stats by ChickenSplash · <a href="https://github.com/ChickenSplash/mc-stats">Source</a> · GPL-3.0-or-later</p>
+      <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+    </div>
+  </footer>
+</body>
+</html>

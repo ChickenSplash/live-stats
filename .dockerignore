@@ -12,3 +12,4 @@ mod/client
 data
 docker-compose.yml
 map
+showcase
