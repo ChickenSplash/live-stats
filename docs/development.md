@@ -46,5 +46,7 @@ LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVER
 2. `mod/build.sh`, then try the jar on the test server.
 3. `gh release create v<version> mod/build/jar/live-stats-<version>.jar --title "Live Stats <version>" --notes "..."`:
    the release carries the jar alone.
-4. Upload the same jar to Modrinth and CurseForge (Fabric, server and client, the Minecraft
+4. Point the showcase's Download button (`showcase/index.html`) at the new jar
+   (`releases/download/v<version>/live-stats-<version>.jar`), push, and `git pull` on the homelab.
+5. Upload the same jar to Modrinth and CurseForge (Fabric, server and client, the Minecraft
    version it was built against).

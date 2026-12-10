@@ -4,26 +4,44 @@ import { useAssets } from '../lib/data'
 const KEY = 'icons-notice'
 
 /**
- * On a fresh install the server has no icon export, so items show as initials (or flat textures).
- * The mod can't ship the game's own pictures, so this says how to make them, until dismissed in
- * this browser. Hidden while the names and icons are still loading or couldn't be fetched.
+ * Says how to make the icons when the server has none (a fresh install: the mod can't ship the
+ * game's own pictures), or when its export lacks some of the server's items (new since it was
+ * made, after a Minecraft update or a new mod). Dismissed in this browser until things change:
+ * a different number of missing icons brings it back. Hidden while names and icons load.
  */
 export function IconsMissing() {
   const { data } = useAssets()
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(KEY) === 'dismissed')
-  if (!data || data.jar.rendered || dismissed) return null
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(KEY))
+  if (!data) return null
+  const missing = data.missing ?? []
+  const state = !data.jar.rendered ? 'none' : missing.length ? `missing:${missing.length}` : null
+  if (!state || dismissed === state) return null
   const dismiss = () => {
-    localStorage.setItem(KEY, 'dismissed')
-    setDismissed(true)
+    localStorage.setItem(KEY, state)
+    setDismissed(state)
   }
+  const examples = missing.slice(0, 3).map((id) => data.labels.item[id] ?? id)
   return (
     <section aria-label="Icons missing" className="panel flex items-start gap-4 border-gold/50! p-4 text-sm sm:p-5">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="font-pixel text-base text-gold">Mojang assets missing</p>
-        <p className="text-dim">
-          Install the live-stats mod on your client, join any world, then press <b className="text-ink">Export icons</b> in
-          the pause menu.
-        </p>
+        {state === 'none' ? (
+          <>
+            <p className="font-pixel text-base text-gold">Mojang assets missing</p>
+            <p className="text-dim">
+              Install the live-stats mod on your client, join any world, then press <b className="text-ink">Export icons</b> in
+              the pause menu.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="font-pixel text-base text-gold">Some icons missing</p>
+            <p className="text-dim">
+              {missing.length} of the server's items {missing.length === 1 ? 'has' : 'have'} no icon yet ({examples.join(', ')}
+              {missing.length > examples.length ? ', …' : ''}), most likely new since the icons were exported. Export
+              again from a client with the same Minecraft version and mods as the server, and replace the old export.
+            </p>
+          </>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-dim">
           <dt>Move the export from:</dt>
           <dd className="min-w-0 break-all">

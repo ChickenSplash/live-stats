@@ -87,7 +87,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   - `icons/item/…`, `icons/entity/…`: first choice is the game's own inventory rendering, from
     an icon export (below) copied into `config/live-stats/icons`. Otherwise a flat texture from a
     Minecraft client jar if there is one (`config/live-stats/client.jar`, or the one BlueMap
-    downloads); otherwise none, and the page shows the item's initials. Things with no item of
+    downloads); otherwise none, and the page shows an empty square. Things with no item of
     their own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed
     copper → copper, potted plants → the plant, carpets → wool).
   - `skins/<uuid>.png`: from Mojang's session server, refreshed once a day.
@@ -106,6 +106,11 @@ game folder, with `index.json` saying which version made it and when, and the cl
 Copy that folder to the server as `config/live-stats/icons`; the site picks it up within ten
 minutes. Export again after a Minecraft update. Exports from before icon-export 1.0.3 (the old
 separate mod) are ignored: they could swap icons.
+
+Every page is drawn on black first, then every page again on white, in a strip at the top of an
+otherwise steady grey screen, so the strip changes colour once rather than flashing twice a page.
+The export lists every item it tried in `index.json` (from 3.2.2); `assets.json`'s `missing` is
+the server's items it has no icon for, which brings the site's notice back.
 
 ## The map
 

@@ -12,6 +12,8 @@ type Assets = {
   jar: { name: string; modified: number; script: string; rendered?: string | null }
   labels: Record<Kind, Record<string, string>>
   icons: Record<Exclude<Kind, 'stat'>, string[]>
+  /** The server's items the icon export has no icon for (new since it was made); missing before 3.2.2. */
+  missing?: string[]
 }
 
 export type Stats = {

@@ -182,7 +182,8 @@ public final class LiveStats implements DedicatedServerModInitializer {
                 () -> {
                     List<String> ids = ask(server, () -> players.keySet().stream().map(UUID::toString).toList());
                     return ids == null ? List.of() : ids;
-                });
+                },
+                BuiltInRegistries.ITEM.keySet().stream().map(Object::toString).filter(id -> !id.equals("minecraft:air")).toList());
             Settings settings = Site.settings(config.resolve("site.json"));
             chat.siteUrl(() -> settings.values().get("url").getAsString());
             site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),

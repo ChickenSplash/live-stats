@@ -846,3 +846,25 @@ test('without an icon export, a notice says how to make one, until dismissed', a
   await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
   await expect(notice).toBeHidden()
 })
+
+test('an export that lacks some of the server\'s items asks for a new one', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
+  let missing = ['minecraft:stone', 'minecraft:dirt', 'minecraft:oak_log', 'minecraft:sand']
+  await page.route('/data/assets.json', async (route) => {
+    const assets = await (await route.fetch()).json()
+    return route.fulfill({ json: { ...assets, jar: { ...assets.jar, rendered: '2026-12-10T00:00:00Z' }, missing } })
+  })
+  await page.goto('/')
+  const notice = page.getByRole('region', { name: 'Icons missing' })
+  await expect(notice).toContainText('Some icons missing')
+  await expect(notice).toContainText('4 of the server')
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
+  await expect(notice).toBeHidden()
+
+  // More go missing (another update): it comes back.
+  missing = [...missing, 'minecraft:gravel']
+  await page.reload()
+  await expect(notice).toContainText('5 of the server')
+})

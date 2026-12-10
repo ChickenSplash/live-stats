@@ -19,17 +19,6 @@ const HOTBAR = Array.from({ length: 9 }, (_, i) => String(i))
 const whole = new Intl.NumberFormat('en-GB')
 const tenth = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 
-/** "Shield" → "SHI", "Ender Pearl" → "EP": enough to tell items apart in a slot with no icon. */
-function initials(name: string) {
-  const words = name.split(/\s+/).filter(Boolean)
-  return words.length > 1
-    ? words
-        .slice(0, 3)
-        .map((word) => word[0])
-        .join('')
-    : name.slice(0, 3)
-}
-
 /** An item's name: the first line of its tooltip, which has any custom name, else the game's. */
 function itemName(item: Item, stats: Stats) {
   return item.tooltip[0]?.map((run) => run.text).join('') || stats.label('item', item.id)
@@ -178,10 +167,8 @@ function Filled({ item, stats, picked, onPoint, onPress, border }: Parameters<ty
           {item.glint && <span className="glint absolute inset-0" style={{ maskImage: `url("${icon}")` }} />}
         </span>
       ) : (
-        // Nothing to draw it with (the game draws some items in code): its name, shortened.
-        <span className="grid size-full place-items-center overflow-hidden bg-edge/60 text-[9px] leading-none font-semibold text-dim uppercase sm:text-[10px]">
-          {initials(itemName(item, stats))}
-        </span>
+        // Nothing to draw it with (no icon export yet): a plain square, its name in the tooltip.
+        <span className="block size-full bg-edge/60" />
       )}
       {worn !== undefined && (
         <span className="absolute inset-x-[12%] bottom-[6%] h-[7%] min-h-0.5 bg-black" aria-hidden>

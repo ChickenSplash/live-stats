@@ -1,5 +1,6 @@
 package dev.chickensplash.livestats.client;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
@@ -8,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Screenshot;
@@ -22,9 +25,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Draws every item a page at a time, as the inventory would, and photographs the window: once
- * on black and once on white, which between them give each pixel's colour and how see-through
- * it is. Each item is then cut out as a {@value #SIZE} pixel PNG with a transparent background.
+ * Draws every item a page at a time, as the inventory would, and photographs the window: every
+ * page on black first, then every page again on white, which between them give each pixel's
+ * colour and how see-through it is. Each item is then cut out as a {@value #SIZE} pixel PNG with
+ * a transparent background.
+ *
+ * Only a strip at the top, where the icons are, is black or white; the rest of the screen stays
+ * a steady dark grey with the progress. Doing all the black pages before all the white ones
+ * means the strip changes colour once, not twice a page: no flashing, which could trouble
+ * someone with photosensitive epilepsy. Each item's black photograph is kept until its white one
+ * is taken (64 by 64 pixels each, about 30 MB for every item in the game).
  *
  * Driven by the screen's ticks: a page is shown for a few frames before each photograph. Frames,
  * not ticks, as a window in the background draws far fewer of them, and a photograph taken too
@@ -45,19 +55,26 @@ final class ExportScreen extends Screen {
      */
     private static final int PAGE_LIMIT = 48;
 
-    private enum Step { BLACK, WAITING_BLACK, WHITE, WAITING_WHITE, DONE }
+    private enum Step { SHOOT, WAITING, DONE }
+
+    /** The calm part of the screen, outside the strip. */
+    private static final int GREY = 0xFF202124;
 
     private final Screen parent;
     private final Path out;
     private final List<Item> items = BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).toList();
     private int columns;
     private int perPage;
+    private int rows;
     private int page;
-    private Step step = Step.BLACK;
+    /** Pages are shot on black, then all over again on white. */
+    private boolean white;
+    private Step step = Step.SHOOT;
+    /** Each item's pixels on black, by its place in the list, until the white pass needs them. */
+    private final Map<Integer, int[]> onBlack = new HashMap<>();
     private int ticks;
     /** Frames drawn since the page or its background last changed. */
     private int frames;
-    private NativeImage onBlack;
     private int written;
     private int retries;
     private String failure;
@@ -73,7 +90,8 @@ final class ExportScreen extends Screen {
         var window = minecraft.getWindow();
         columns = Math.max(1, (window.getWidth() - 2 * MARGIN) / CELL);
         perPage = Math.min(PAGE_LIMIT, columns * Math.max(1, (window.getHeight() - 2 * MARGIN) / CELL));
-        if (page == 0 && step == Step.BLACK && ticks == 0) start();
+        rows = (perPage + columns - 1) / columns;
+        if (page == 0 && !white && step == Step.SHOOT && ticks == 0) start();
     }
 
     private void start() {
@@ -92,43 +110,41 @@ final class ExportScreen extends Screen {
 
     @Override
     public void tick() {
-        if (step == Step.DONE || step == Step.WAITING_BLACK || step == Step.WAITING_WHITE) return;
+        if (step != Step.SHOOT) return;
         if (++ticks < SETTLE || frames < SETTLE) return;
         ticks = 0;
-        boolean black = step == Step.BLACK;
-        step = black ? Step.WAITING_BLACK : Step.WAITING_WHITE;
+        step = Step.WAITING;
         Screenshot.takeScreenshot(minecraft.gameRenderer.mainRenderTarget(), image -> {
-            if (step == Step.DONE) {
-                image.close();
-            } else if (!background(image, black ? 0xFF000000 : 0xFFFFFFFF)) {
-                // Not drawn yet: try again once a few more frames are.
-                image.close();
-                step = black ? Step.BLACK : Step.WHITE;
-                frames = 0;
-                if (++retries > 100) fail("The window never showed the page (is the game minimised?)");
-            } else if (black) {
-                onBlack = image;
-                step = Step.WHITE;
-                frames = 0;
-            } else {
-                try (image) {
-                    cutOut(onBlack, image);
-                } catch (RuntimeException e) {
-                    fail("Could not cut the icons out: " + e);
-                } finally {
-                    onBlack.close();
-                    onBlack = null;
+            try (image) {
+                if (step == Step.DONE) return;
+                if (!background(image, white ? 0xFFFFFFFF : 0xFF000000)) {
+                    // Not drawn yet: try again once a few more frames are.
+                    step = Step.SHOOT;
+                    frames = 0;
+                    if (++retries > 100) fail("The window never showed the page (is the game minimised?)");
+                    return;
                 }
-                if (step != Step.DONE) nextPage();
+                if (white) cutOut(image);
+                else keepBlack(image);
+            } catch (RuntimeException e) {
+                fail("Could not cut the icons out: " + e);
             }
+            if (step != Step.DONE) nextPage();
         });
+    }
+
+    private int pages() {
+        return (items.size() + perPage - 1) / perPage;
     }
 
     private void nextPage() {
         page++;
         frames = 0;
-        if (page * perPage < items.size()) {
-            step = Step.BLACK;
+        step = Step.SHOOT;
+        if (page < pages()) return;
+        if (!white) {
+            white = true;
+            page = 0;
             return;
         }
         step = Step.DONE;
@@ -140,6 +156,11 @@ final class ExportScreen extends Screen {
             index.addProperty("size", SIZE);
             index.addProperty("icons", written);
             index.addProperty("exported", Instant.now().toString());
+            // Every item it tried, drawn or not, so the server can tell an item new since this
+            // export from one that draws as nothing.
+            JsonArray tried = new JsonArray();
+            for (Item item : items) tried.add(BuiltInRegistries.ITEM.getKey(item).toString());
+            index.add("items", tried);
             Files.writeString(out.resolve("index.json"), index.toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             fail("Could not write the index: " + e.getMessage());
@@ -158,17 +179,38 @@ final class ExportScreen extends Screen {
         IconExport.LOG.info("Exported {} icons to {}", written, out);
     }
 
-    /** Works out each icon's colour and transparency from the two photographs, and saves it. */
-    private void cutOut(NativeImage black, NativeImage white) {
+    /** Where an item's icon is in the window, by its place on the page. */
+    private int left(int i) {
+        return MARGIN + (i % columns) * CELL + (CELL - SIZE) / 2;
+    }
+
+    private int top(int i) {
+        return MARGIN + (i / columns) * CELL + (CELL - SIZE) / 2;
+    }
+
+    /** The black pass: keeps each icon's pixels for the white pass. */
+    private void keepBlack(NativeImage black) {
         int first = page * perPage;
         for (int i = 0; i < perPage && first + i < items.size(); i++) {
-            int left = MARGIN + (i % columns) * CELL + (CELL - SIZE) / 2;
-            int top = MARGIN + (i / columns) * CELL + (CELL - SIZE) / 2;
+            int[] pixels = new int[SIZE * SIZE];
+            for (int y = 0; y < SIZE; y++) {
+                for (int x = 0; x < SIZE; x++) pixels[y * SIZE + x] = black.getPixel(left(i) + x, top(i) + y);
+            }
+            onBlack.put(first + i, pixels);
+        }
+    }
+
+    /** The white pass: works out each icon's colour and transparency from the two photographs, and saves it. */
+    private void cutOut(NativeImage white) {
+        int first = page * perPage;
+        for (int i = 0; i < perPage && first + i < items.size(); i++) {
+            int[] black = onBlack.remove(first + i);
+            if (black == null) continue;
             try (NativeImage icon = new NativeImage(SIZE, SIZE, true)) {
                 boolean drawn = false;
                 for (int y = 0; y < SIZE; y++) {
                     for (int x = 0; x < SIZE; x++) {
-                        int pixel = unblend(black.getPixel(left + x, top + y), white.getPixel(left + x, top + y));
+                        int pixel = unblend(black[y * SIZE + x], white.getPixel(left(i) + x, top(i) + y));
                         drawn |= pixel >>> 24 != 0;
                         icon.setPixel(x, y, pixel);
                     }
@@ -186,10 +228,15 @@ final class ExportScreen extends Screen {
         }
     }
 
-    /** Whether the photograph's corners, which no icon reaches, are the background colour. */
-    private static boolean background(NativeImage image, int colour) {
+    /** The strip's height in window pixels: the rows of icons and the margins. */
+    private int stripPixels() {
+        return rows * CELL + 2 * MARGIN;
+    }
+
+    /** Whether the strip's corners, which no icon reaches, are the background colour. */
+    private boolean background(NativeImage image, int colour) {
         int right = image.getWidth() - 1;
-        int bottom = image.getHeight() - 1;
+        int bottom = Math.min(image.getHeight(), stripPixels()) - 1;
         for (int pixel : new int[] {image.getPixel(0, 0), image.getPixel(right, 0), image.getPixel(0, bottom), image.getPixel(right, bottom)}) {
             if ((pixel | 0xFF000000) != colour) return false;
         }
@@ -214,15 +261,19 @@ final class ExportScreen extends Screen {
 
     private void fail(String message) {
         failure = message;
+        onBlack.clear();
         step = Step.DONE;
         IconExport.LOG.error(message);
     }
 
-    /** Plain black or white, nothing else: no panorama, no blur. */
+    /** A steady grey, with the strip the icons are drawn on black or white: no panorama, no blur. */
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        boolean white = step == Step.WHITE || step == Step.WAITING_WHITE;
-        graphics.fill(0, 0, width, height, white ? 0xFFFFFFFF : 0xFF000000);
+        graphics.fill(0, 0, width, height, GREY);
+        if (step == Step.DONE) return;
+        // The strip in GUI units, rounded up so it covers every window pixel the corners check.
+        int strip = (int) Math.ceil(stripPixels() / minecraft.getWindow().getGuiScale());
+        graphics.fill(0, 0, width, strip, white ? 0xFFFFFFFF : 0xFF000000);
     }
 
     @Override
@@ -234,6 +285,11 @@ final class ExportScreen extends Screen {
             graphics.centeredText(font, next, width / 2, height / 2 + 6, 0xFFFFFFFF);
             return;
         }
+        int strip = (int) Math.ceil(stripPixels() / minecraft.getWindow().getGuiScale());
+        int done = (white ? pages() : 0) + Math.min(page, pages());
+        int middle = strip + (height - strip) / 2;
+        graphics.centeredText(font, "Exporting icons: " + done * 100 / (2 * pages()) + "%", width / 2, middle - 6, 0xFFFFFFFF);
+        graphics.centeredText(font, "Keep this window in front. Escape cancels.", width / 2, middle + 6, 0xFFA0A0A0);
         // Scaled so one unit is 4 window pixels whatever the GUI scale: a 16 unit item is then
         // SIZE pixels, and the cells (multiples of 4 pixels) fall on whole units.
         frames++;
@@ -244,9 +300,7 @@ final class ExportScreen extends Screen {
         // An item that can't be drawn ends the export with a message rather than taking the game down.
         try {
             for (int i = 0; i < perPage && first + i < items.size(); i++) {
-                int left = MARGIN + (i % columns) * CELL + (CELL - SIZE) / 2;
-                int top = MARGIN + (i / columns) * CELL + (CELL - SIZE) / 2;
-                graphics.item(new ItemStack(items.get(first + i)), left / 4, top / 4);
+                graphics.item(new ItemStack(items.get(first + i)), left(i) / 4, top(i) / 4);
             }
         } catch (RuntimeException e) {
             fail("Could not draw the items: " + e);
@@ -262,8 +316,7 @@ final class ExportScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (onBlack != null) onBlack.close();
-        onBlack = null;
+        onBlack.clear();
         step = Step.DONE;
         minecraft.gui.setScreen(parent);
     }

@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,6 +59,7 @@ public final class Assets {
     private final Path export;
     private final Supplier<Path> texturesJar;
     private final Supplier<Collection<String>> players;
+    private final Collection<String> items;
     private final ScheduledExecutorService worker =
         Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("live-stats-assets").factory());
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -65,13 +67,16 @@ public final class Assets {
     /**
      * out: the folder to build into. lang: the game's en_us.json. export: where an icon export is
      * copied to. texturesJar: a client jar for flat textures, or null. players: every uuid, for skins.
+     * items: every item the server has ("minecraft:stone"), to tell when the export lacks some.
      */
-    public Assets(Path out, Supplier<InputStream> lang, Path export, Supplier<Path> texturesJar, Supplier<Collection<String>> players) {
+    public Assets(Path out, Supplier<InputStream> lang, Path export, Supplier<Path> texturesJar, Supplier<Collection<String>> players,
+                  Collection<String> items) {
         this.out = out;
         this.lang = lang;
         this.export = export;
         this.texturesJar = texturesJar;
         this.players = players;
+        this.items = List.copyOf(items);
     }
 
     public Path folder() {
@@ -134,6 +139,7 @@ public final class Assets {
         made.addProperty("script", VERSION);
         if (rendered == null) made.add("rendered", null);
         else made.addProperty("rendered", rendered);
+        made.addProperty("items", items.size());
 
         Path assetsFile = out.resolve("assets.json");
         if (Files.isRegularFile(assetsFile)) {
@@ -189,10 +195,41 @@ public final class Assets {
         assets.add("labels", labels);
         assets.add("icons", listed);
         assets.add("rendered", renderedList);
+        assets.add("missing", missing(rendered));
         write(assetsFile, assets.toString().getBytes(StandardCharsets.UTF_8));
         Site.LOG.info("Site names and icons: {} item and {} mob icons ({} and {} rendered)",
             listed.getAsJsonArray("item").size(), listed.getAsJsonArray("entity").size(),
             renderedList.getAsJsonArray("item").size(), renderedList.getAsJsonArray("entity").size());
+    }
+
+    /**
+     * The server's items the export has no icon for: new since it was made (a Minecraft update, a
+     * new mod), so it wants doing again. An export that lists what it tried (from live-stats
+     * 3.2.2) is checked against that, so an item it couldn't draw doesn't count; an older one by
+     * its files. Empty with no export: the page says so in other words.
+     */
+    private JsonArray missing(String rendered) {
+        JsonArray missing = new JsonArray();
+        if (rendered == null) return missing;
+        Set<String> tried = null;
+        try {
+            JsonObject index = JsonParser.parseString(Files.readString(export.resolve("index.json"))).getAsJsonObject();
+            if (index.has("items") && index.get("items").isJsonArray()) {
+                tried = new HashSet<>();
+                for (JsonElement id : index.getAsJsonArray("items")) tried.add(id.getAsString());
+            }
+        } catch (IOException | RuntimeException e) {
+            // Checked by its files instead.
+        }
+        for (String id : items) {
+            int colon = id.indexOf(':');
+            boolean have = tried != null
+                ? tried.contains(id)
+                : Files.isRegularFile(export.resolve(id.substring(0, colon)).resolve(id.substring(colon + 1) + ".png"));
+            if (!have) missing.add(id);
+        }
+        if (!missing.isEmpty()) Site.LOG.info("The icon export has no icon for {} of the server's items, such as {}", missing.size(), missing.get(0).getAsString());
+        return missing;
     }
 
     private static List<String> with(String first, List<String> rest) {
