@@ -58,11 +58,10 @@ the `https://` one: the cookie is then marked secure.
 
 ### Icons
 
-Mojang's EULA doesn't allow a mod to ship the game's textures or sounds, so icons come from
-your own copy of the game, with one extra step. Until then the site uses flat textures from a
-Minecraft client jar if it can find one (BlueMap downloads one), or an empty square, and shows a
-notice saying how (dismissable). The notice comes back if a later export lacks some of the
-server's items, such as new ones after a Minecraft update.
+Mojang's EULA doesn't allow a mod to ship the game's textures or sounds, so the item pictures
+come from your own copy of the game, made once in a few minutes. Until then items show as empty
+squares, and the site's Settings page tells operators how (signed in with `/web`). It tells them
+again if a later Minecraft update adds items the pictures don't have yet.
 
 1. Put the same jar (and Fabric API) in a client's `mods/`, join any world and press **Export
    icons** at the bottom of the pause menu.

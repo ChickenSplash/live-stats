@@ -37,13 +37,12 @@ export function Overview({ stats }: { stats: Stats }) {
         </ul>
       </section>
 
-      <Section title="Online now" aside={<Link to="/players" className="text-sm text-grass hover:underline">All players</Link>}>
-        {online.length === 0 ? (
-          <p className="panel px-4 py-8 text-center text-sm text-faint">Nobody is on right now.</p>
-        ) : (
+      {/* Only while someone is on: an empty section says nothing the sidebar's count doesn't. */}
+      {online.length > 0 && (
+        <Section title="Online now" aside={<Link to="/players" className="text-sm text-grass hover:underline">All players</Link>}>
           <PlayerGrid players={online} />
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Section title="Records" aside={<Link to="/leaderboards" className="text-sm text-grass hover:underline">All leaderboards</Link>}>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

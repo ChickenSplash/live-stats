@@ -1,0 +1,28 @@
+# A brand-new server with only Fabric API and the freshly built live-stats jar: what someone
+# installing the mod for the first time gets (no icon export, no BlueMap, default settings).
+#   ../build.sh && ./reset.sh && docker compose up -d --wait
+#   join localhost:25600 (the "Live Stats Test" Prism instance has it saved), site on http://localhost:8112
+# reset.sh wipes the world and every live-stats file, so each run starts from scratch.
+name: live-stats-fresh
+services:
+  mc:
+    image: itzg/minecraft-server:java25
+    container_name: live-stats-fresh
+    ports:
+      - "127.0.0.1:8112:8101/tcp"
+      - "127.0.0.1:25600:25565/tcp"
+    environment:
+      EULA: "TRUE"
+      TYPE: FABRIC
+      VERSION: "26.3"
+      FABRIC_LOADER_VERSION: "0.20.1"
+      MODRINTH_PROJECTS: "fabric-api"
+      # Online, so real accounts and skins work; only reachable from this machine anyway.
+      ONLINE_MODE: "true"
+      OPS: ${FRESH_OPS:-}
+      VIEW_DISTANCE: "8"
+      MEMORY: 3G
+    volumes:
+      - ./data:/data
+      # Only the newest jar: two versions in mods/ clash.
+      - ./mods:/mods:ro

@@ -4,17 +4,16 @@ import dev.chickensplash.livestats.site.MapRoute;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 
 /**
  * BlueMap, if it's installed: nothing here needs it. The site's Map tab passes everything through
- * to BlueMap's own web server, and the icons can borrow the textures from the Minecraft client jar
- * BlueMap downloads.
+ * to BlueMap's own web server, shown only once that answers (a fresh BlueMap waits for its owner
+ * to accept its download first). The icons never use anything of BlueMap's, so the site looks the
+ * same with it or without.
  *
  * LIVE_STATS_BLUEMAP sets where BlueMap's web server is (such as http://127.0.0.1:8100), or "off".
  */
@@ -44,24 +43,5 @@ final class BlueMap {
         }
         LiveStats.LOG.info("The site's map is BlueMap, on port {}", port);
         return MapRoute.proxy("http://127.0.0.1:" + port);
-    }
-
-    /**
-     * A Minecraft client jar for flat textures: config/live-stats/client.jar if someone put one
-     * there, otherwise the newest one BlueMap downloaded, otherwise null.
-     */
-    static Path texturesJar(MinecraftServer server) {
-        Path own = server.getFile("config/live-stats/client.jar");
-        if (Files.isRegularFile(own)) return own;
-        Path bluemap = server.getFile("bluemap");
-        if (!Files.isDirectory(bluemap)) return null;
-        try (Stream<Path> files = Files.list(bluemap)) {
-            return files
-                .filter(p -> p.getFileName().toString().matches("minecraft-client-.*\\.jar"))
-                .max(Comparator.comparingLong(p -> p.toFile().lastModified()))
-                .orElse(null);
-        } catch (IOException e) {
-            return null;
-        }
     }
 }

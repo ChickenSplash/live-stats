@@ -178,7 +178,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
                 config.resolve("cache"),
                 () -> MinecraftServer.class.getClassLoader().getResourceAsStream("assets/minecraft/lang/en_us.json"),
                 config.resolve("icons"),
-                () -> BlueMap.texturesJar(server),
+                () -> clientJar(server),
                 () -> {
                     List<String> ids = ask(server, () -> players.keySet().stream().map(UUID::toString).toList());
                     return ids == null ? List.of() : ids;
@@ -255,6 +255,16 @@ public final class LiveStats implements DedicatedServerModInitializer {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * A Minecraft client jar for flat textures, if the owner put one in config/live-stats/client.jar;
+     * otherwise null, and icons come only from an export (never from BlueMap's copy, so the site
+     * looks the same with BlueMap or without).
+     */
+    private static Path clientJar(MinecraftServer server) {
+        Path own = server.getFile("config/live-stats/client.jar");
+        return Files.isRegularFile(own) ? own : null;
     }
 
     static int port() {

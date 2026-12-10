@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../components/Icon'
+import { ItemPictures } from '../components/ItemPictures'
 import { PageTitle } from '../components/Section'
 import { SoundToggle } from '../components/SoundToggle'
 import { useMe } from '../lib/chat'
@@ -61,7 +62,12 @@ function ServerSettings() {
       </section>
     )
   }
-  return <SettingsForm site={site!} />
+  return (
+    <>
+      <ItemPictures />
+      <SettingsForm site={site!} />
+    </>
+  )
 }
 
 const INPUT =

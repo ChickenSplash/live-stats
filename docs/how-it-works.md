@@ -86,8 +86,8 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
     own `en_us.json`, and which of them have an icon.
   - `icons/item/…`, `icons/entity/…`: first choice is the game's own inventory rendering, from
     an icon export (below) copied into `config/live-stats/icons`. Otherwise a flat texture from a
-    Minecraft client jar if there is one (`config/live-stats/client.jar`, or the one BlueMap
-    downloads); otherwise none, and the page shows an empty square. Things with no item of
+    Minecraft client jar if there is one (`config/live-stats/client.jar`, put there by hand; never BlueMap's, so the site
+    looks the same with or without it); otherwise none, and the page shows an empty square. Things with no item of
     their own borrow a lookalike's (`oak_slab` → `oak_planks`, `carrots` → `carrot`, waxed
     copper → copper, potted plants → the plant, carpets → wool).
   - `skins/<uuid>.png`: from Mojang's session server, refreshed once a day.
@@ -116,8 +116,8 @@ the server's items it has no icon for, which brings the site's notice back.
 
 If BlueMap is installed, `/map/` passes everything through to BlueMap's own web server
 (`config/bluemap/webserver.conf`'s port on 127.0.0.1, or `LIVE_STATS_BLUEMAP`, `off` for none):
-the web app, tiles and live markers. Unrendered tiles answer 204. Without BlueMap the Map tab
-isn't shown. BlueMap needs `unsafe-eval` and inline styles, so `/map/` has its own, looser
+the web app, tiles and live markers. Unrendered tiles answer 204. Without BlueMap, or until its web server answers (a fresh BlueMap
+waits for its owner to set `accept-download: true`), the Map tab isn't shown; checked every 30 s. BlueMap needs `unsafe-eval` and inline styles, so `/map/` has its own, looser
 policy; the stats pages keep the strict one (`Http.java`).
 
 The mirror serves a copy of BlueMap's webroot instead (pushed from the PC by `mc-stats-sync`),

@@ -44,7 +44,7 @@ import java.util.zip.ZipFile;
  * Names come from the server's own language file. Icons are optional, best first: the game's own
  * rendering of every item, exported by this same mod in a game client (pause menu, Export icons)
  * and copied into config/live-stats/icons; otherwise flat textures from a Minecraft client jar
- * if one is at hand (BlueMap downloads one); otherwise none, and the page makes do. Rebuilt
+ * if the owner put one in config/live-stats/client.jar (never BlueMap's); otherwise none, and the page makes do. Rebuilt
  * whenever any of those change.
  */
 public final class Assets {

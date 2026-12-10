@@ -176,7 +176,7 @@ test('the live badge shows whether the server is up', async ({ page }) => {
   const shown = (text: string) => page.getByText(text, { exact: true }).locator('visible=true')
   await expect(shown('Offline')).toBeVisible()
   await expect(page.getByText(/Server offline · stats as of/)).toBeVisible()
-  await expect(page.getByText('Nobody is on right now.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Online now' })).toHaveCount(0)
 
   await page.unroute('/live/events')
   await serve(page, stream([steve, alex]))
@@ -822,49 +822,45 @@ test('the settings use the whole width, two fields to a row on a wide screen', a
   expect(panel!.width).toBeGreaterThan(main!.width * 0.9)
 })
 
-test('without an icon export, a notice says how to make one, until dismissed', async ({ page }) => {
+/** The site's names and icons with some of them changed, as the mod would build them. */
+async function assetsWith(page: Page, change: (assets: { jar: object; icons: { item: string[] } }) => object) {
+  await page.route('/data/assets.json', async (route) => route.fulfill({ json: change(await (await route.fetch()).json()) }))
+}
+
+test('operators see on Settings whether the item pictures are set up, and how to make them', async ({ page }) => {
   await serve(page, stream([steve, alex]))
-  let rendered: string | null = null
-  await page.route('/data/assets.json', async (route) => {
-    const assets = await (await route.fetch()).json()
-    return route.fulfill({ json: { ...assets, jar: { ...assets.jar, rendered } } })
-  })
+  let state: 'none' | 'flat' | 'missing' | 'ready' = 'none'
+  await assetsWith(page, (assets) => ({
+    ...assets,
+    jar: { ...assets.jar, rendered: state === 'none' || state === 'flat' ? null : '2026-12-10T00:00:00Z' },
+    icons: { ...assets.icons, item: state === 'none' ? [] : assets.icons.item },
+    missing: state === 'missing' ? ['minecraft:stone', 'minecraft:dirt', 'minecraft:oak_log', 'minecraft:sand'] : [],
+  }))
+  // Nobody else hears about it: not on the overview, nor on Settings when not an operator.
   await page.goto('/')
-  const notice = page.getByRole('region', { name: 'Icons missing' })
-  await expect(notice).toContainText('Mojang assets missing')
-  await expect(notice).toContainText('config/live-stats/icons')
-  await notice.getByRole('button', { name: 'Dismiss' }).click()
-  await expect(notice).toBeHidden()
-  await page.reload()
   await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
-  await expect(notice).toBeHidden()
+  await expect(page.getByText(/Item pictures/)).toHaveCount(0)
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: false } }))
+  await page.goto('/settings')
+  await expect(page.getByText(/isn’t an operator/)).toBeVisible()
+  await expect(page.getByText(/Item pictures/)).toHaveCount(0)
 
-  // With an export there's nothing to say, dismissed or not.
-  await page.evaluate(() => localStorage.clear())
-  rendered = '2026-12-10T00:00:00Z'
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
-  await expect(notice).toBeHidden()
-})
-
-test('an export that lacks some of the server\'s items asks for a new one', async ({ page }) => {
-  await serve(page, stream([steve, alex]))
-  let missing = ['minecraft:stone', 'minecraft:dirt', 'minecraft:oak_log', 'minecraft:sand']
-  await page.route('/data/assets.json', async (route) => {
-    const assets = await (await route.fetch()).json()
-    return route.fulfill({ json: { ...assets, jar: { ...assets.jar, rendered: '2026-12-10T00:00:00Z' }, missing } })
-  })
-  await page.goto('/')
-  const notice = page.getByRole('region', { name: 'Icons missing' })
-  await expect(notice).toContainText('Some icons missing')
-  await expect(notice).toContainText('4 of the server')
-  await notice.getByRole('button', { name: 'Dismiss' }).click()
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
-  await expect(notice).toBeHidden()
-
-  // More go missing (another update): it comes back.
-  missing = [...missing, 'minecraft:gravel']
-  await page.reload()
-  await expect(notice).toContainText('5 of the server')
+  await page.unroute('/api/chat/me')
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: true } }))
+  const box = page.getByRole('region', { name: /Item pictures/ })
+  const check = async (heading: string, text: RegExp) => {
+    await page.reload()
+    await expect(box.getByRole('heading')).toHaveText(heading)
+    await expect(box).toContainText(text)
+  }
+  await check('Item pictures need setting up', /empty squares/)
+  await expect(box.getByRole('listitem')).toHaveCount(5)
+  await expect(box).toContainText('Export icons')
+  state = 'flat'
+  await check('Item pictures need setting up', /simple flat pictures/)
+  state = 'missing'
+  await check('Item pictures need setting up', /4 items have no picture \(Stone, Dirt, Oak Log, …\)/)
+  state = 'ready'
+  await check('Item pictures', /All set/)
+  await expect(box.getByRole('listitem')).toHaveCount(0)
 })

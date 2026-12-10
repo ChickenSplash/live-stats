@@ -49,9 +49,27 @@ public interface MapRoute {
         List<String> passOn = List.of("Accept-Encoding", "If-None-Match", "If-Modified-Since", "Range");
         List<String> passBack = List.of("Content-Type", "Content-Encoding", "Cache-Control", "ETag", "Last-Modified", "Content-Range", "Accept-Ranges");
         return new MapRoute() {
+            private volatile long checkedAt;
+            private volatile boolean up;
+
+            /** Whether BlueMap's web server answers, asked at most every 30 seconds. */
             @Override
             public boolean available() {
-                return true;
+                long now = System.currentTimeMillis();
+                if (now - checkedAt > 30_000) {
+                    checkedAt = now;
+                    try {
+                        HttpRequest probe = HttpRequest.newBuilder(URI.create(root + "/")).timeout(Duration.ofSeconds(2))
+                            .method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
+                        up = client.send(probe, HttpResponse.BodyHandlers.discarding()).statusCode() < 500;
+                    } catch (IOException e) {
+                        up = false;
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        up = false;
+                    }
+                }
+                return up;
             }
 
             @Override

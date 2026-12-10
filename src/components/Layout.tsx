@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { useStats } from '../lib/data'
 import { formatAgo } from '../lib/format'
 import { CopyAddress } from './CopyAddress'
-import { IconsMissing } from './IconsMissing'
 import { LiveBadge } from './LiveBadge'
 import { Brand, MobileNav, Sidebar } from './Nav'
 
@@ -27,10 +26,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </span>
         </header>
 
-        <main className="flex flex-1 flex-col gap-6">
-          <IconsMissing />
-          {children}
-        </main>
+        <main className="flex flex-1 flex-col gap-6">{children}</main>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-edge pt-4 text-sm text-faint">
           <span>

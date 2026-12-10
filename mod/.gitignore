@@ -1,2 +1,5 @@
 build
 test/data
+fresh/data
+fresh/mods
+fresh/.env

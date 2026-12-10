@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "name": "Live Stats",
   "description": "A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.",
   "license": "GPL-3.0-or-later",
