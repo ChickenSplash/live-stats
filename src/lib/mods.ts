@@ -47,6 +47,8 @@ export function useDatapacks() {
   return useQuery({ queryKey: ['mods'], queryFn: fetchMods, staleTime: 10 * 60_000, select: (data) => data.datapacks })
 }
 
-export const modIcon = (mod: ServerMod) => (mod.icon ? `/data/mods/${encodeURIComponent(mod.id)}.png` : undefined)
+// The version in the address, so a cache (Cloudflare, the browser) never shows an old icon after an update.
+export const modIcon = (mod: ServerMod) =>
+  mod.icon ? `/data/mods/${encodeURIComponent(mod.id)}.png?v=${encodeURIComponent(mod.version)}` : undefined
 
 export const datapackIcon = (pack: Datapack) => (pack.icon ? `/data/datapacks/${encodeURIComponent(pack.key)}.png` : undefined)
