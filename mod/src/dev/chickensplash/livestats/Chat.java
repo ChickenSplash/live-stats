@@ -130,6 +130,14 @@ final class Chat {
         source.sendSystemMessage(Component.literal("Chat from the stats site: ")
             .append(button)
             .append(Component.literal(" (only for you; works once, in the next 5 minutes)").withStyle(ChatFormatting.GRAY)));
+        // A fresh install doesn't know its own public address yet: tell operators where to set it.
+        String set = site.get();
+        if ((set == null || set.isBlank()) && admin(player.getUUID())) {
+            source.sendSystemMessage(Component.literal("The site's address isn't set, so this link assumes it's on this computer ("
+                + siteUrl() + "). If you open the site at another address, change the start of the link to it, then set that"
+                + " address as the Website address on the site's Settings page.")
+                .withStyle(ChatFormatting.GOLD));
+        }
         // A test server's fake players can't click, so there it goes in the log too.
         if (url.startsWith("http://localhost")) LoggerFactory.getLogger("live-stats").info("/web for {}: {}", player.getGameProfile().name(), url);
         return 1;
