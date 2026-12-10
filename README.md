@@ -84,6 +84,10 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   of its jar to `cache/mods/<id>.png` (served at `/data/mods/`), so the mirror has them too, and
   the list goes in the mirror's copy. Which mods players need is the operators' call (above): a
   mod's own `environment` says `*` for nearly everything, whether a client needs it or not.
+- **Data packs** (`Datapacks.java`, also in `/api/mods`): every pack in the world's `datapacks`
+  folder, enabled or not, and the game's own optional packs that are on (not vanilla, nor the
+  packs mods bring), from the game's pack list, at start and after each `/reload` or `/datapack`
+  change. Each `pack.png` goes to `cache/datapacks/<key>.png` (served at `/data/datapacks/`).
 - **Names, icons, skins, the click** (`Assets.java`, served at `/data/`, built into
   `config/live-stats/cache`, rebuilt when anything below changes, checked every 10 minutes):
   - `assets.json`: the game's name for every statistic, item, block and mob, from the server's
@@ -161,8 +165,14 @@ ufw allows it from the homelab only). Its data:
 - `config/live-stats/site.json` (settings), `icons/` (the icon export), `cache/` (built, can go).
 - `config/live-stats.secret`: made on first start, for the mirror.
 
-**On the homelab**, `~/homelab/mc-stats`: `git pull` then `docker compose up -d --build`. Two
-containers, neither with a published port:
+The EEG creative server has the same jar, its site published on the PC's port 8102
+(`creative-eeg.chickensplash.dpdns.org`, no map).
+
+**On the homelab**, `~/homelab/mc-stats`: `git pull` then `docker compose up -d --build`. A
+pair of containers for each server, none with a published port (the creative pair,
+`mc-stats-creative` and `mc-stats-creative-mirror`, is the same again on port 8102, with its
+secret as `LIVE_STATS_SECRET_CREATIVE` in `.env`, and the tunnel hostname
+`creative-eeg.chickensplash.dpdns.org` → `http://mc-stats-creative:80`):
 
 - `mc-stats` (nginx) on the `edge` network; the tunnel's public hostname
   `eeg.chickensplash.dpdns.org` points at `http://mc-stats:80`. It passes everything to the mod
@@ -249,8 +259,8 @@ row.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe; only with BlueMap
 - **Mods** (`/mods`): the server's mods as cards (icon, version, description, authors, link),
-  those players need marked and summed up in a "To play here" box at the top, then the mods
-  recommended for players' own games
+  those players need marked and summed up in a "To play here" box at the top, then the server's
+  data packs (those switched off dimmed), then the mods recommended for players' own games
 - **Settings** (`/settings`): for everyone, this browser's click sound; for operators, the site's
   settings, which of the server's mods players need, and the recommended mods (see Settings above)
 
