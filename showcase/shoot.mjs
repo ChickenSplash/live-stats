@@ -81,7 +81,10 @@ const activity = [
 ]
 
 const perf = Array.from({ length: 120 }, (_, i) => {
-  const wobble = Math.sin(i / 7) * 3 + (i % 23 === 0 ? 14 : 0)
+  // Flat, with small jitter and a few uneven hitches, as a healthy server looks.
+  const jitter = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1
+  const hitch = { 17: 9, 46: 4, 71: 16, 98: 6 }[i] ?? 0
+  const wobble = (jitter - 0.5) * 1.2 + hitch
   return {
     at: now - (119 - i) * 1000, tps: 20 - Math.max(0, wobble - 10) * 0.1, target: 20, mspt: 14 + wobble, msptMax: 22 + wobble * 2,
     paused: false, cpu: 0.11 + Math.sin(i / 11) * 0.02, cores: 20, heapUsed: (5.2 + ((i * 37) % 120) / 100) * 2 ** 30,
