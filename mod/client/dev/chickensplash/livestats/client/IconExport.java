@@ -14,7 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The live-stats mod's only part in a game client: an "Export icons" button at the bottom of the pause menu,
+ * The live-stats mod's only part in a game client: an "Export icons" button under the pause menu's bottom row,
  * which saves every item as the inventory draws it ({@link ExportScreen}) into
  * {@code <game folder>/live-stats-icons}, with the game's click sound. Copied into a server's
  * config/live-stats/icons, they're the icons its website shows. The pause menu rather than the
@@ -32,15 +32,18 @@ public final class IconExport implements ClientModInitializer {
         ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
             if (!(screen instanceof PauseScreen)) return;
             Path out = minecraft.gameDirectory.toPath().resolve("live-stats-icons");
-            // Below the menu's last button, as wide as the menu: whatever other mods have added
-            // by now is part of the menu already, so it goes under theirs too.
+            // Below the menu's bottom row (Disconnect, or whatever other mods have put there by
+            // now), exactly as wide: other mods' small buttons beside the menu don't widen it.
             List<AbstractWidget> widgets = Screens.getWidgets(screen);
-            int left = width, right = 0, bottom = 0;
+            int bottom = 0;
             for (AbstractWidget widget : widgets) {
-                if (!(widget instanceof Button)) continue;
+                if (widget instanceof Button) bottom = Math.max(bottom, widget.getY() + widget.getHeight());
+            }
+            int left = width, right = 0;
+            for (AbstractWidget widget : widgets) {
+                if (!(widget instanceof Button) || widget.getY() + widget.getHeight() != bottom) continue;
                 left = Math.min(left, widget.getX());
                 right = Math.max(right, widget.getX() + widget.getWidth());
-                bottom = Math.max(bottom, widget.getY() + widget.getHeight());
             }
             if (right <= left) {
                 // A pause menu with no buttons (F3+Esc): nowhere sensible to go, so the corner.
