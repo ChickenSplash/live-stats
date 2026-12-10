@@ -49,7 +49,7 @@ export function ItemPictures() {
             Copy that whole folder into the server’s <code className="text-ink">config/live-stats</code> folder, as it is
             {state === 'missing' && ' (replacing the old one, if there is one)'}.
           </li>
-          <li>Refresh this page in a minute: this box will say it’s all set.</li>
+          <li>Wait a minute, then hard refresh the page (Ctrl + Shift + R) and the icons will appear.</li>
         </ol>
       )}
     </section>
