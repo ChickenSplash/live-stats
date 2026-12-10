@@ -73,6 +73,18 @@ services:
     volumes:
       - creative_mirror_state:/state
 
+  # The mod's showcase page (showcase/). Tunnel hostname live-stats.chickensplash.dpdns.org →
+  # http://live-stats-site:80.
+  showcase:
+    image: nginx:alpine
+    container_name: live-stats-site
+    hostname: live-stats-site
+    networks: [edge]
+    restart: unless-stopped
+    volumes:
+      - ./showcase:/usr/share/nginx/html:ro
+      - ./docker/showcase.conf:/etc/nginx/conf.d/default.conf:ro
+
 networks:
   # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.
   edge:

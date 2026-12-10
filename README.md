@@ -37,14 +37,13 @@ Edit it by hand and restart the server.
 
 **`config/live-stats/site.json`**, made on first start: the site's name, tagline, heading, the
 address players join with, the description shown in link previews, the site's own public address
-(for `/web`'s links) and the Mods page's lists. Edit it by hand, or on the site's **Settings**
+(for `/web`'s links; without one they point at `http://localhost:<port>`) and the Mods page's lists. Edit it by hand, or on the site's **Settings**
 page while signed in with `/web` as a server operator.
 
 **Environment variables**, all optional:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `LIVE_STATS_SITE` | `http://localhost:8101` | The site's public address, for `/web`'s links, if `site.json` doesn't set one |
 | `LIVE_STATS_BLUEMAP` | BlueMap's own port | BlueMap's web server, or `off` |
 | `LIVE_STATS_SECRET` | `config/live-stats.secret` | The secret for a read-only mirror ([docs/eeg.md](docs/eeg.md)) |
 

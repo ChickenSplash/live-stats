@@ -58,7 +58,7 @@ final class Chat {
     private final Consumer<String> publish;
     private final Function<UUID, String> nameOf;
     private final Map<String, Pending> codes = new HashMap<>();
-    /** Where the website is, for /web's links: from its settings, LIVE_STATS_SITE, or this machine. */
+    /** Where the website is, for /web's links: from its settings (site.json's url), or this machine. */
     private Supplier<String> site = () -> null;
     private MinecraftServer server;
     /** Set while a message from the site is going out, which the game would otherwise echo back as one of its own. */
@@ -198,7 +198,6 @@ final class Chat {
 
     private String siteUrl() {
         String url = site.get();
-        if (url == null || url.isBlank()) url = System.getenv("LIVE_STATS_SITE");
         if (url == null || url.isBlank()) url = "http://localhost:" + LiveStats.port();
         return url.strip().replaceFirst("/+$", "");
     }

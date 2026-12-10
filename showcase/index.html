@@ -210,7 +210,7 @@
         <p class="sub">No database, no web server, no second program.</p>
         <ol class="steps">
           <li><div><strong>Drop the jar in <code>mods/</code></strong><span>On the server, next to Fabric API. Players don't need it.</span></div></li>
-          <li><div><strong>Start the server</strong><span>The site is on port <code>8101</code>. Change it in <code>config/live-stats/server.json</code>.</span></div></li>
+          <li><div><strong>Start the server</strong><span>The site is on <code>http://localhost:8101</code> (or the server's own address from other devices at home). You only need to port forward <code>8101</code> for your friends.</span></div></li>
           <li><div><strong>Name it on the Settings page</strong><span>Type <code>/web</code> in game as an operator, open the link and give the site its name, tagline and join address.</span></div></li>
         </ol>
         <p class="req">Needs Minecraft 26.3, Fabric Loader 0.16 or later, Fabric API and Java 25. Full details in the <a href="https://github.com/ChickenSplash/live-stats#readme">README</a>.</p>
@@ -222,8 +222,8 @@
         <h2 style="margin-bottom:28px">Questions</h2>
         <details><summary>Do players need the mod?</summary><p>No. It runs on the server. In a game client the same jar only adds an Export icons button, which draws every item's icon for the site.</p></details>
         <details><summary>Will it slow my server down?</summary><p>The game half reads counters the server already keeps, once a second. The website runs on its own threads and never touches the game.</p></details>
-        <details><summary>Where is the data kept?</summary><p>History, chat and named mobs live in the world folder, so your world backups already include them. Settings are in <code>config/live-stats/</code>.</p></details>
-        <details><summary>Does it need HTTPS?</summary><p>No, everything works over plain HTTP. HTTPS keeps chat sign-ins safe on shared networks: put it behind Caddy, nginx or a Cloudflare tunnel.</p></details>
+        <details><summary>Where is the data kept?</summary><p>In SQLite database files (<code>history.db</code> for graphs and the feed, <code>chat.db</code> for the chat) plus <code>mobs.json</code>, all in a <code>live-stats</code> folder inside the world folder. SQLite itself is built into the jar, so there's no database server to set up, and because the files sit with the world, your world backups already include them. The site's settings are in <code>config/live-stats/</code>.</p></details>
+        <details><summary>Does it need HTTPS?</summary><p>No, everything works over plain HTTP.</p></details>
         <details><summary>Is it safe to make public?</summary><p>The site is read-only except for chat and operator settings. Everything players see in game is shown, never private messages. Let your players know their stats are public.</p></details>
       </div>
     </section>

@@ -22,8 +22,7 @@ services:
       LEVEL_TYPE: "minecraft:flat"
       VIEW_DISTANCE: "4"
       MEMORY: 2G
-      # /web's links go to the site the mod serves; a mirror (../../mirror) takes copies with this secret.
-      LIVE_STATS_SITE: http://localhost:8111
+      # A mirror (../../dev) takes copies with this secret. /web's links go to site.json's url.
       LIVE_STATS_SECRET: test-secret
     volumes:
       - ./data:/data
