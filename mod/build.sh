@@ -81,6 +81,7 @@ docker run --rm \
     cp -r /mod/build/client-classes/. /mod/build/classes/
 
     cp /mod/fabric.mod.json /mod/live-stats.mixins.json /mod/build/classes/
+    cp -r /mod/assets /mod/build/classes/
     jar --create --file "/mod/build/jar/live-stats-'"$version"'.jar" -C /mod/build/classes .
   '
 echo "Built $b/jar/live-stats-$version.jar ($(du -h "$b/jar/live-stats-$version.jar" | cut -f1))"
