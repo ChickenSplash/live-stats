@@ -1,46 +1,46 @@
-A website for your Minecraft server, served by the server itself. Drop one jar in `mods/` and every player's statistics are on a web page, updating every second.
+**Give your Minecraft server its own website.** Everyone can see who's online, who's played the most, what's in their inventory and what's been happening, updating live as you play.
 
-**See it running:** [live-stats.chickensplash.dpdns.org](https://live-stats.chickensplash.dpdns.org)
+### 🌐 [See the website and screenshots](https://live-stats.chickensplash.dpdns.org)
 
-## Features
+## What you get
 
-- **Live statistics** for every player who has ever joined, with leaderboards and records
-- **Inventories** laid out as in the game, with the game's own tooltips
-- **History**: graphs of any statistic over time, and a live activity feed
-- **Chat both ways**: read the game's chat on the site; players sign in with `/web` to write back
-- **Named mobs**: statistics for every name-tagged mob, kept like a player's
-- **Performance**: tick rate, tick time, CPU, memory, entities and uptime, live and over 90 days
-- **Mods page**: the server's mods and data packs, and which ones players need
-- **BlueMap**, if it's installed, on the same site
-- No database to set up, no web server, no second program: it's all in the jar
+- **Player stats**: blocks mined, mobs killed, distance travelled, deaths and much more, for everyone who has ever joined
+- **Leaderboards** to see who's top at everything
+- **Inventories**, looking just like they do in the game
+- **Graphs** of how things change over time, and a feed of what's been happening
+- **Chat from the website**: read the game's chat, and type `/web` in game to join in from your phone or browser
+- **Named pets and mobs**: anything you've put a name tag on gets its own stats
+- **Server health**: see straight away if the server is lagging
+- **Mods page**: shows players which mods they need to join
+- **Your map**, if you use BlueMap, on the same website
 
-## Install
+Nothing else to install or pay for: no separate website hosting, no database. It's all in the one file.
 
-1. Put the jar and [Fabric API](https://modrinth.com/mod/fabric-api) in the server's `mods/` folder.
-2. Start the server. The site is on `http://localhost:8101` (or the server's own address from other devices at home).
-3. To let friends see it, port forward 8101, or put it behind a reverse proxy.
+## How to set it up
 
-Players don't need the mod. The same jar in your own game adds an **Export icons** button to the pause menu, for the item pictures (below).
+1. Put this mod and [Fabric API](https://modrinth.com/mod/fabric-api) in your server's `mods` folder.
+2. Start the server.
+3. Open **http://localhost:8101** in a browser on the same computer. From other devices at home, use the server's address instead of `localhost`.
+4. To let friends see it from their homes, port forward **8101** on your router.
 
-## Item pictures
+Players don't need to install anything.
 
-Mojang's EULA doesn't allow a mod to ship the game's textures, so the item pictures are made once from your own game, in a few minutes. Until then items show as empty squares, and the site's Settings page walks operators through it.
+### Item pictures
 
-## Configuration
+Mojang doesn't let mods include the game's pictures, so you make them once from your own game, which takes a few minutes. Until then items show as blank squares. Sign in with `/web` as an operator and the website's **Settings** page walks you through it, step by step.
 
-- `config/live-stats/server.json`: the site's port (8101).
-- `config/live-stats/site.json`: the site's name, tagline, join address and more. Also editable on the site's **Settings** page by an operator signed in with `/web`.
+### Changing the name and look
 
-Everything works over plain HTTP. For sign-ins to be safe on shared networks, put it behind a reverse proxy with HTTPS. See the [README](https://github.com/ChickenSplash/live-stats#https).
+Sign in with `/web` as an operator and open **Settings** on the website to set your server's name, tagline and join address.
 
-## Privacy
+## Good to know
 
-- The site is public to anyone who can reach it: players' statistics, inventories and the chat (never private messages). Let your players know.
-- Its data stays on your server: history, chat and named mobs in `<world>/live-stats/`, so world backups include them.
-- The only outside request is to Mojang's session server, for player skins.
+- **Everything on the website is public** to anyone who can open it: stats, inventories and chat (never private messages). Let your players know.
+- **Your data stays on your server.** It's saved in your world folder, so your normal world backups include it. The only outside connection is to Mojang, for player skins.
+- Works over plain `http://`. For extra safety on shared networks, you can put it behind HTTPS ([how](https://github.com/ChickenSplash/live-stats#https)).
 
-## Links
+## More
 
-- [Source and documentation](https://github.com/ChickenSplash/live-stats)
-- [How it works](https://github.com/ChickenSplash/live-stats/blob/main/docs/how-it-works.md)
-- [Report an issue](https://github.com/ChickenSplash/live-stats/issues)
+- [Website and screenshots](https://live-stats.chickensplash.dpdns.org)
+- [Full documentation and source code](https://github.com/ChickenSplash/live-stats)
+- [Report a problem or ask a question](https://github.com/ChickenSplash/live-stats/issues)
