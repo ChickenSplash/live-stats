@@ -56,7 +56,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   sends the latest 100 with the snapshot and older ones from `/api/chat?before=&limit=`. Anyone
   can read it. A player who types `/web` in game gets a link, only for them, good once for five
   minutes, to `/chat#link=<code>` (after the `#`, so it never reaches a log). The page trades the
-  code at `/api/chat/link` and gets a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 180 days;
+  code at `/api/chat/link` and gets a cookie (`HttpOnly`, `SameSite=Strict`, `Secure` when the request came over HTTPS, 180 days;
   only its hash is kept, in `chat.db`). Signed in, `/api/chat/send` says it in game as
   `[web] <Name> text`. Each time the mod checks the player isn't banned and is on the whitelist
   (if it's on), and a refusal signs them out everywhere; so does `/web signout` in game, or Sign
@@ -98,7 +98,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
 ### Icons
 
 Only a game client can draw items, so icons are an optional extra step. The same jar in a
-client's `mods/` (it needs Fabric API there) adds an **Export icons** button to the pause menu
+client's `mods/` (it needs Fabric API there) adds an **Export icons** button at the bottom of the pause menu
 (items can only be drawn with a world loaded; any world or server will do). That draws every
 item a page of 48 at a time on black and then white, photographs both, works out each pixel's
 colour and transparency from the pair, and saves `live-stats-icons/<namespace>/<item>.png` in the

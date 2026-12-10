@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "name": "Live Stats",
   "description": "A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.",
   "license": "GPL-3.0-or-later",
   "authors": ["ChickenSplash"],
   "contact": {
-    "homepage": "https://github.com/ChickenSplash/mc-stats",
-    "sources": "https://github.com/ChickenSplash/mc-stats"
+    "homepage": "https://github.com/ChickenSplash/live-stats",
+    "sources": "https://github.com/ChickenSplash/live-stats"
   },
   "icon": "assets/live-stats/icon.png",
   "environment": "*",

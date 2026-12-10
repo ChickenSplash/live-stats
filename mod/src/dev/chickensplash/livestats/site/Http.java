@@ -122,10 +122,15 @@ final class Http {
     /**
      * The sign-in cookie (from /web), sent only with the chat's requests; changing the site's
      * settings is one of those too (/api/chat/settings), so the cookie needs no wider path.
+     * Secure when the visitor came over HTTPS (a proxy in front says so with X-Forwarded-Proto):
+     * browsers drop a Secure cookie that arrives over plain HTTP, so there it goes without, and
+     * signing in still works, if less safely.
      */
     static void setChatCookie(HttpExchange exchange, String value, long ms) {
+        String proto = exchange.getRequestHeaders().getFirst("X-Forwarded-Proto");
+        boolean https = proto != null && proto.trim().equalsIgnoreCase("https");
         exchange.getResponseHeaders().add("Set-Cookie",
-            "chat=" + value + "; Path=/api/chat; Max-Age="+ ms / 1000 + "; HttpOnly; Secure; SameSite=Strict");
+            "chat=" + value + "; Path=/api/chat; Max-Age=" + ms / 1000 + "; HttpOnly; " + (https ? "Secure; " : "") + "SameSite=Strict");
     }
 
     /** Who's asking: behind a Cloudflare tunnel every request comes from it, so the visitor is whoever it says. */

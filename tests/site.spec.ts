@@ -821,3 +821,28 @@ test('the settings use the whole width, two fields to a row on a wide screen', a
   const panel = await page.getByRole('region', { name: 'This browser' }).boundingBox()
   expect(panel!.width).toBeGreaterThan(main!.width * 0.9)
 })
+
+test('without an icon export, a notice says how to make one, until dismissed', async ({ page }) => {
+  await serve(page, stream([steve, alex]))
+  let rendered: string | null = null
+  await page.route('/data/assets.json', async (route) => {
+    const assets = await (await route.fetch()).json()
+    return route.fulfill({ json: { ...assets, jar: { ...assets.jar, rendered } } })
+  })
+  await page.goto('/')
+  const notice = page.getByRole('region', { name: 'Icons missing' })
+  await expect(notice).toContainText('Mojang assets missing')
+  await expect(notice).toContainText('config/live-stats/icons')
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
+  await expect(notice).toBeHidden()
+
+  // With an export there's nothing to say, dismissed or not.
+  await page.evaluate(() => localStorage.clear())
+  rendered = '2026-12-10T00:00:00Z'
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'EEG Season 8' })).toBeVisible()
+  await expect(notice).toBeHidden()
+})

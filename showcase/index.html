@@ -125,7 +125,7 @@
         <a href="#features">Features</a>
         <a href="#install">Install</a>
         <a href="#faq">FAQ</a>
-        <a class="keep" href="https://github.com/ChickenSplash/mc-stats">GitHub</a>
+        <a class="keep" href="https://github.com/ChickenSplash/live-stats">GitHub</a>
       </nav>
     </div>
   </header>
@@ -137,7 +137,7 @@
         <h1>Your server,<br>live on the web</h1>
         <p class="lead">Live Stats turns your Minecraft server into its own website: every player's statistics updating each second, their inventories, history graphs, the chat both ways and how the server is coping. One jar, nothing else to run.</p>
         <div class="ctas">
-          <a class="btn primary" href="https://github.com/ChickenSplash/mc-stats/releases/latest">Download <small>.jar</small></a>
+          <a class="btn primary" href="https://github.com/ChickenSplash/live-stats/releases/latest">Download <small>.jar</small></a>
           <!-- Fill in once the listings are live. -->
           <a class="btn" href="#" aria-disabled="true">Modrinth <small>soon</small></a>
           <a class="btn" href="#" aria-disabled="true">CurseForge <small>soon</small></a>
@@ -210,10 +210,10 @@
         <p class="sub">No database, no web server, no second program.</p>
         <ol class="steps">
           <li><div><strong>Drop the jar in <code>mods/</code></strong><span>On the server, next to Fabric API. Players don't need it.</span></div></li>
-          <li><div><strong>Start the server</strong><span>The site is on port <code>8101</code>. Change it with <code>LIVE_STATS_PORT</code>.</span></div></li>
+          <li><div><strong>Start the server</strong><span>The site is on port <code>8101</code>. Change it in <code>config/live-stats/server.json</code>.</span></div></li>
           <li><div><strong>Name it on the Settings page</strong><span>Type <code>/web</code> in game as an operator, open the link and give the site its name, tagline and join address.</span></div></li>
         </ol>
-        <p class="req">Needs Minecraft 26.3, Fabric Loader 0.16 or later, Fabric API and Java 25. Full details in the <a href="https://github.com/ChickenSplash/mc-stats#readme">README</a>.</p>
+        <p class="req">Needs Minecraft 26.3, Fabric Loader 0.16 or later, Fabric API and Java 25. Full details in the <a href="https://github.com/ChickenSplash/live-stats#readme">README</a>.</p>
       </div>
     </section>
 
@@ -223,7 +223,7 @@
         <details><summary>Do players need the mod?</summary><p>No. It runs on the server. In a game client the same jar only adds an Export icons button, which draws every item's icon for the site.</p></details>
         <details><summary>Will it slow my server down?</summary><p>The game half reads counters the server already keeps, once a second. The website runs on its own threads and never touches the game.</p></details>
         <details><summary>Where is the data kept?</summary><p>History, chat and named mobs live in the world folder, so your world backups already include them. Settings are in <code>config/live-stats/</code>.</p></details>
-        <details><summary>Does it need HTTPS?</summary><p>Only for signing in to the chat. Everything else works over plain HTTP. Put it behind Caddy, nginx or a Cloudflare tunnel to have both.</p></details>
+        <details><summary>Does it need HTTPS?</summary><p>No, everything works over plain HTTP. HTTPS keeps chat sign-ins safe on shared networks: put it behind Caddy, nginx or a Cloudflare tunnel.</p></details>
         <details><summary>Is it safe to make public?</summary><p>The site is read-only except for chat and operator settings. Everything players see in game is shown, never private messages. Let your players know their stats are public.</p></details>
       </div>
     </section>
@@ -231,7 +231,7 @@
 
   <footer>
     <div class="wrap">
-      <p>Live Stats by ChickenSplash · <a href="https://github.com/ChickenSplash/mc-stats">Source</a> · GPL-3.0-or-later</p>
+      <p>Live Stats by ChickenSplash · <a href="https://github.com/ChickenSplash/live-stats">Source</a> · GPL-3.0-or-later</p>
       <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
     </div>
   </footer>

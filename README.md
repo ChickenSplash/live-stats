@@ -21,16 +21,19 @@ every player's statistics are on a web page, updating every second.
 
 ## Install
 
-1. Download `live-stats-<version>.jar` from the [releases](https://github.com/ChickenSplash/mc-stats/releases)
+1. Download `live-stats-<version>.jar` from the [releases](https://github.com/ChickenSplash/live-stats/releases)
    and put it in the server's `mods/` folder.
 2. Start the server. The site is on port **8101**: `http://<server address>:8101`.
 3. Open that port to the internet (or put it behind a reverse proxy, see below) for players to
    reach it.
 
 Players' clients don't need the mod. The same jar in a client only adds an **Export icons**
-button to the pause menu (see [Icons](#icons)).
+button at the bottom of the pause menu (see [Icons](#icons)).
 
 ## Configuration
+
+**`config/live-stats/server.json`**, made on first start: `port`, the site's port (8101).
+Edit it by hand and restart the server.
 
 **`config/live-stats/site.json`**, made on first start: the site's name, tagline, heading, the
 address players join with, the description shown in link previews, the site's own public address
@@ -41,26 +44,29 @@ page while signed in with `/web` as a server operator.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `LIVE_STATS_PORT` | `8101` | The site's port |
 | `LIVE_STATS_SITE` | `http://localhost:8101` | The site's public address, for `/web`'s links, if `site.json` doesn't set one |
 | `LIVE_STATS_BLUEMAP` | BlueMap's own port | BlueMap's web server, or `off` |
 | `LIVE_STATS_SECRET` | `config/live-stats.secret` | The secret for a read-only mirror ([docs/eeg.md](docs/eeg.md)) |
 
 ### HTTPS
 
-Signing in to the chat with `/web` uses a secure cookie, which browsers only keep over HTTPS.
-Everything else works over plain HTTP. To have both, put the site behind a reverse proxy with a
-certificate (Caddy, nginx, a Cloudflare tunnel) and set the site's public address to the
-`https://` one.
+Everything works over plain HTTP, signing in with `/web` included. Over HTTP, though, the sign-in
+cookie travels unencrypted, so someone on the same network (public Wi-Fi, say) could copy it and
+chat as that player, or change the site's settings if they're an operator, until they sign out.
+For that to be safe, put the site behind a reverse proxy with a certificate (Caddy, nginx, a
+Cloudflare tunnel) that sends `X-Forwarded-Proto: https`, and set the site's public address to
+the `https://` one: the cookie is then marked secure.
 
 ### Icons
 
-Only a game client can draw items, so icons take one extra step. Without them the site uses
+Mojang's EULA doesn't allow a mod to ship the game's textures or sounds, so icons come from
+your own copy of the game, with one extra step. Until they're there the site shows a notice
+saying how (dismissable). Without them the site uses
 flat textures from a Minecraft client jar if it can find one (BlueMap downloads one), or the
 item's initials.
 
 1. Put the same jar (and Fabric API) in a client's `mods/`, join any world and press **Export
-   icons** in the pause menu.
+   icons** at the bottom of the pause menu.
 2. Copy the `live-stats-icons` folder from the game folder to the server as
    `config/live-stats/icons`. The site picks it up within ten minutes.
 

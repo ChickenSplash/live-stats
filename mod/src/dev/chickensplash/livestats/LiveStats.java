@@ -56,6 +56,7 @@ import org.slf4j.LoggerFactory;
 public final class LiveStats implements DedicatedServerModInitializer {
     static final Logger LOG = LoggerFactory.getLogger("live-stats");
     private static final int DEFAULT_PORT = 8101;
+    private static volatile int sitePort = DEFAULT_PORT;
 
     private static final class Tracked {
         String name;
@@ -143,8 +144,8 @@ public final class LiveStats implements DedicatedServerModInitializer {
      * live in config/live-stats.
      */
     private void startSite(MinecraftServer server) {
-        int port = port();
         Path config = server.getFile("config/live-stats");
+        int port = sitePort = readPort(config.resolve("server.json"));
         Game game = new Game() {
             @Override
             public BlockingQueue<String> listen() {
@@ -256,15 +257,34 @@ public final class LiveStats implements DedicatedServerModInitializer {
     }
 
     static int port() {
-        String value = System.getenv("LIVE_STATS_PORT");
-        try {
-            return value == null || value.isBlank() ? DEFAULT_PORT : Integer.parseInt(value.trim());
-        } catch (NumberFormatException e) {
-            LOG.warn("LIVE_STATS_PORT is not a number, using {}", DEFAULT_PORT);
-            return DEFAULT_PORT;
-        }
+        return sitePort;
     }
 
+    /**
+     * The site's port, from config/live-stats/server.json: what only the server's owner sets, by
+     * hand, as the site can't change it while it's running on it. Made with the default on first start.
+     */
+    private static int readPort(Path file) {
+        if (!Files.isRegularFile(file)) {
+            try {
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "{\n  \"port\": " + DEFAULT_PORT + "\n}\n");
+            } catch (IOException e) {
+                LOG.warn("Could not write {}: {}", file, e.toString());
+            }
+            return DEFAULT_PORT;
+        }
+        try (Reader reader = Files.newBufferedReader(file)) {
+            JsonElement value = JsonParser.parseReader(reader).getAsJsonObject().get("port");
+            if (value == null) return DEFAULT_PORT;
+            int port = value.getAsInt();
+            if (port >= 1 && port <= 65535) return port;
+        } catch (IOException | RuntimeException e) {
+            // Falls through to the warning.
+        }
+        LOG.warn("{} has no usable port, using {}", file, DEFAULT_PORT);
+        return DEFAULT_PORT;
+    }
     /** Everyone who has ever played, from the stats files the server saves, named from its user cache. */
     private void loadSaved(MinecraftServer server) {
         Map<String, String> cached = new HashMap<>();
