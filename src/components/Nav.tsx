@@ -28,7 +28,7 @@ export function Brand({ onClick }: { onClick?: () => void }) {
   const site = useSite().data
   return (
     <NavLink to="/" className="flex items-center gap-3" onClick={onClick}>
-      <img src="/favicon.svg" alt="" className="pixelated size-9 border-2 border-edge" />
+      <img src="/favicon.svg" alt="" className="pixelated size-9" />
       <span className="leading-none">
         <span className="pixel block min-h-6 text-2xl font-bold">{site?.name}</span>
         {site?.tagline && <span className="text-xs tracking-wide whitespace-nowrap text-dim uppercase">{site.tagline}</span>}
