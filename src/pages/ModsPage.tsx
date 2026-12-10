@@ -1,15 +1,16 @@
 import { Icon } from '../components/Icon'
 import { Notice, PageTitle, Section } from '../components/Section'
-import { modIcon, useMods, type ServerMod } from '../lib/mods'
+import { datapackIcon, modIcon, useDatapacks, useMods, type Datapack, type ServerMod } from '../lib/mods'
 import { useSite, type ClientMod } from '../lib/site'
 
 /**
  * The mods the server runs, as the live-stats mod found them at start, with those players need
  * in their own game too marked (an operator says which, on the Settings page), then any mods the
- * operators recommend for players' own games.
+ * operators recommend for players' own games. Below the mods, the server's data packs.
  */
 export function ModsPage() {
   const { data: mods, isPending, isError } = useMods()
+  const { data: datapacks } = useDatapacks()
   const site = useSite().data
   const needed = new Set(site?.needed ?? [])
   const recommended = site?.clientMods ?? []
@@ -56,6 +57,20 @@ export function ModsPage() {
         </div>
       )}
       <Section title="On the server">{list}</Section>
+      {datapacks && datapacks.length > 0 && (
+        <Section title="Data packs">
+          <p className="-mt-1 text-sm text-dim">
+            Part of the world: nothing to install, they come with the server.
+          </p>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {datapacks.map((pack) => (
+              <li key={pack.id}>
+                <DatapackCard pack={pack} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {recommended.length > 0 && (
         <Section title="Recommended for your game">
           <p className="-mt-1 text-sm text-dim">Not needed to play, but worth having.</p>
@@ -95,6 +110,23 @@ function ModCard({ mod, needed }: { mod: ServerMod; needed: boolean }) {
               Website ↗
             </a>
           )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function DatapackCard({ pack }: { pack: Datapack }) {
+  // The same shape as a mod's card, so the two lists line up.
+  return (
+    <article className={`panel flex h-full gap-3 p-3 ${pack.enabled ? '' : 'opacity-60'}`} title={pack.description || undefined}>
+      <Icon src={datapackIcon(pack)} className="size-12" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="pixel min-w-0 truncate text-xl">{pack.name}</h3>
+        <p className="line-clamp-3 h-15 text-sm/5 text-dim">{pack.description}</p>
+        <div className="flex h-6 min-w-0 items-center gap-x-3 text-xs text-faint">
+          {!pack.enabled && <span className="shrink-0 border border-edge px-1.5 py-0.5">Switched off</span>}
+          {pack.source === 'game' && <span className="shrink-0">Built into the game</span>}
         </div>
       </div>
     </article>

@@ -12,6 +12,7 @@ services:
     environment:
       NGINX_ENVSUBST_FILTER: ^LIVE_STATS_
       LIVE_STATS_UPSTREAM: ${LIVE_STATS_UPSTREAM:-host.docker.internal:8101}
+      LIVE_STATS_MIRROR: mc-stats-mirror
     ports:
       - '127.0.0.1:8097:80'
     volumes:

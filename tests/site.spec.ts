@@ -773,6 +773,22 @@ test('the mods page lists what the server runs, what players need and what they 
   expect(Math.round(a!.height)).toBe(Math.round(b!.height))
 })
 
+test('the mods page lists the data packs below the mods, those switched off marked', async ({ page }) => {
+  const datapacks = [
+    { id: 'file/eeg_discs', key: 'file_eeg_discs', name: 'eeg_discs', description: 'EEG custom music discs', enabled: true, source: 'world' },
+    { id: 'file/old_pack', key: 'file_old_pack', name: 'old_pack', description: 'Not any more', enabled: false, source: 'world' },
+  ]
+  await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS, datapacks } }))
+  await serve(page, stream([steve]))
+  await page.goto('/mods')
+  await expect(page.getByRole('heading', { name: 'Data packs' })).toBeVisible()
+  const discs = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'eeg_discs' }) })
+  await expect(discs.getByText('EEG custom music discs')).toBeVisible()
+  await expect(discs.getByText('Switched off')).toHaveCount(0)
+  const old = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'old_pack' }) })
+  await expect(old.getByText('Switched off')).toBeVisible()
+})
+
 test('operators choose which mods players need and recommend others', async ({ page }) => {
   await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: true } }))
   await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS } }))

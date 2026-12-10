@@ -1,6 +1,8 @@
 # The site on the homelab: nginx in front, preferring the live-stats mod in the Minecraft server on
 # the PC (which serves the whole site itself) and falling back to the mirror, a read-only copy it
 # takes from the mod every two minutes, so the site stays up while the PC is off.
+# One pair for each server: EEG survival (eeg.chickensplash.dpdns.org) and EEG creative
+# (creative-eeg.chickensplash.dpdns.org).
 services:
   mc-stats:
     image: nginx:alpine
@@ -13,6 +15,7 @@ services:
       NGINX_ENVSUBST_FILTER: ^LIVE_STATS_
       # The mod's website, on the PC with the Minecraft server (ufw there allows only this host).
       LIVE_STATS_UPSTREAM: 192.168.1.37:8101
+      LIVE_STATS_MIRROR: mc-stats-mirror
     volumes:
       - ./docker/nginx.conf:/etc/nginx/templates/default.conf.template:ro
       # The custom disc resource pack (~/Games/eeg-discs/build.sh puts it here).
@@ -38,12 +41,46 @@ services:
       - mirror_state:/state
       - ./sync/map:/srv/map:ro
 
+  # The creative server's site: the same again, on port 8102 on the PC, with no map.
+  creative:
+    image: nginx:alpine
+    container_name: mc-stats-creative
+    hostname: mc-stats-creative
+    networks: [edge, creative]
+    restart: unless-stopped
+    depends_on: [creative-mirror]
+    environment:
+      NGINX_ENVSUBST_FILTER: ^LIVE_STATS_
+      LIVE_STATS_UPSTREAM: 192.168.1.37:8102
+      LIVE_STATS_MIRROR: mc-stats-creative-mirror
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./sync/data/pack:/srv/pack:ro
+
+  creative-mirror:
+    build: .
+    container_name: mc-stats-creative-mirror
+    hostname: mc-stats-creative-mirror
+    networks: [creative]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      LIVE_STATS_URL: http://192.168.1.37:8102
+      # The creative server's config/live-stats.secret, also in .env.
+      LIVE_STATS_SECRET: ${LIVE_STATS_SECRET_CREATIVE:-}
+    volumes:
+      - creative_mirror_state:/state
+
 networks:
   # Created by the cloudflared stack. Point the tunnel's public hostname at http://mc-stats:80.
   edge:
     name: edge
     external: true
   site:
+  creative:
 
 volumes:
   mirror_state:
+  creative_mirror_state:

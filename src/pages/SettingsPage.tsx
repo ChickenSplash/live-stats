@@ -158,7 +158,7 @@ function SettingsForm({ site }: { site: SiteSettings }) {
                         needed: event.target.checked ? [...values.needed, mod.id] : values.needed.filter((id) => id !== mod.id),
                       })
                     }
-                    className="size-4 shrink-0 accent-grass"
+                    className="shrink-0"
                   />
                   <Icon src={modIcon(mod)} className="size-7" />
                   <span className="min-w-0 truncate text-sm">{mod.name}</span>

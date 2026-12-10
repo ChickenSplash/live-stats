@@ -91,6 +91,16 @@ public final class LiveStats implements DedicatedServerModInitializer {
         Mobs.register();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> Mobs.start(server, this::nameOf));
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
+        // /reload and /datapack enable|disable: the Mods page lists the data packs again.
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+            Site listening = site;
+            if (listening == null || assets == null) return;
+            try {
+                listening.datapacks(Datapacks.list(server, assets.folder().resolve("datapacks")));
+            } catch (RuntimeException e) {
+                LOG.warn("Could not list the data packs again: {}", e.toString());
+            }
+        });
         ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> Mobs.saveNow());
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             stop();
@@ -177,6 +187,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),
                 settings, Chat.secret(server), BlueMap.route(server));
             site.mods(Mods.list(assets.folder().resolve("mods")));
+            site.datapacks(Datapacks.list(server, assets.folder().resolve("datapacks")));
             site.start(port);
             assets.start();
             LOG.info("Live stats for {} players: the website is on port {}", players.size(), port);

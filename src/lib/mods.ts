@@ -16,16 +16,37 @@ export type ServerMod = {
   icon?: boolean
 }
 
+/**
+ * A data pack, as the live-stats mod lists them at start and after each /reload: every pack in
+ * the world's datapacks folder, enabled or not, and the game's own optional packs that are on.
+ * icon says whether /data/datapacks/<key>.png is there.
+ */
+export type Datapack = {
+  id: string
+  key: string
+  name: string
+  description: string
+  enabled: boolean
+  /** world: from the world's datapacks folder; game: one of the game's own optional packs. */
+  source: 'world' | 'game'
+  icon?: boolean
+}
+
+const fetchMods = async () => {
+  const response = await fetch('/api/mods')
+  if (!response.ok) throw new Error(`mods: ${response.status}`)
+  const body = (await response.json()) as { mods: ServerMod[]; datapacks?: Datapack[] }
+  return { mods: body.mods, datapacks: body.datapacks ?? [] }
+}
+
 export function useMods() {
-  return useQuery({
-    queryKey: ['mods'],
-    queryFn: async () => {
-      const response = await fetch('/api/mods')
-      if (!response.ok) throw new Error(`mods: ${response.status}`)
-      return ((await response.json()) as { mods: ServerMod[] }).mods
-    },
-    staleTime: 10 * 60_000,
-  })
+  return useQuery({ queryKey: ['mods'], queryFn: fetchMods, staleTime: 10 * 60_000, select: (data) => data.mods })
+}
+
+export function useDatapacks() {
+  return useQuery({ queryKey: ['mods'], queryFn: fetchMods, staleTime: 10 * 60_000, select: (data) => data.datapacks })
 }
 
 export const modIcon = (mod: ServerMod) => (mod.icon ? `/data/mods/${encodeURIComponent(mod.id)}.png` : undefined)
+
+export const datapackIcon = (pack: Datapack) => (pack.icon ? `/data/datapacks/${encodeURIComponent(pack.key)}.png` : undefined)

@@ -48,7 +48,8 @@ import org.slf4j.LoggerFactory;
  *   GET  /api/perf           ?from=&to=&step= → how the server coped, in buckets of step minutes
  *   GET  /api/uptime         ?from=&to=&step= → seconds running and paused, in buckets
  *   GET  /api/site           the settings, and whether there's a map and whether this is the mirror
- *   GET  /api/mods           { mods } the server runs (icons at /data/mods/&lt;id&gt;.png)
+ *   GET  /api/mods           { mods, datapacks } the server runs (icons at /data/mods/&lt;id&gt;.png
+ *                            and /data/datapacks/&lt;key&gt;.png)
  *   GET  /api/chat           ?before=&limit= → older chat lines
  *   GET  /api/chat/me        who this browser is signed in as, whether it can write, whether they're an operator
  *   POST /api/chat/link      { code } from /web's link → signs this browser in
@@ -106,6 +107,8 @@ public final class Site {
     private Map<String, JsonObject> mobs = new LinkedHashMap<>();
     /** The mods the server runs, as the mod listed them at start (or the copy had them). */
     private JsonArray mods = new JsonArray();
+    /** The server's data packs, as the mod last listed them (or the copy had them). */
+    private JsonArray datapacks = new JsonArray();
     private boolean online;
     /** When the mod was last heard from, in milliseconds since 1970. */
     private long updated;
@@ -145,6 +148,11 @@ public final class Site {
     /** For the mod: the mods the server runs, listed once at start. */
     public synchronized void mods(JsonArray list) {
         mods = list.deepCopy();
+    }
+
+    /** For the mod: the server's data packs, listed at start and after each reload. */
+    public synchronized void datapacks(JsonArray list) {
+        datapacks = list.deepCopy();
     }
 
     public void start(int port) throws IOException {
@@ -499,6 +507,7 @@ public final class Site {
         s.add("settings", settings.values());
         s.addProperty("map", map != null && map.available());
         s.add("mods", mods.deepCopy());
+        s.add("datapacks", datapacks.deepCopy());
         return s;
     }
 
@@ -543,6 +552,7 @@ public final class Site {
             mobs = nextMobs;
             mirroredMap = state.has("map") && state.get("map").getAsBoolean();
             mods = state.has("mods") && state.get("mods").isJsonArray() ? state.getAsJsonArray("mods") : new JsonArray();
+            datapacks = state.has("datapacks") && state.get("datapacks").isJsonArray() ? state.getAsJsonArray("datapacks") : new JsonArray();
             online = false;
             broadcast(snapshot());
         }
@@ -677,6 +687,7 @@ public final class Site {
                 JsonObject result = new JsonObject();
                 synchronized (this) {
                     result.add("mods", mods.deepCopy());
+                    result.add("datapacks", datapacks.deepCopy());
                 }
                 Http.json(exchange, 200, result);
             }
