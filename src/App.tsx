@@ -7,6 +7,7 @@ import { useStats } from './lib/data'
 import { Leaderboards } from './pages/Leaderboards'
 import { MapPage } from './pages/MapPage'
 import { MobPage, MobTypePage, MobsPage } from './pages/MobsPage'
+import { ModsPage } from './pages/ModsPage'
 import { NotFound } from './pages/NotFound'
 import { PerformancePage } from './pages/PerformancePage'
 import { Overview } from './pages/Overview'
@@ -38,11 +39,12 @@ export default function App() {
 
   return (
     <Layout>
-      {/* The map, performance and chat don't need the stats, so they show even if those fail to load. */}
+      {/* The map, performance, chat and mods don't need the stats, so they show even if those fail to load. */}
       <Routes>
         <Route path="/map" element={<MapPage />} />
         <Route path="/performance" element={<PerformancePage />} />
         <Route path="/chat" element={<ChatPage />} />
+        <Route path="/mods" element={<ModsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={content} />
       </Routes>

@@ -5,7 +5,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
  * page by an operator. map says whether there's a BlueMap to show; mirror whether this is the
  * read-only copy served while the Minecraft server is off.
  */
-export type SiteSettings = {
+export type SiteSettings = TextSettings & {
+  /** Ids of the server's mods that players need in their own game too. */
+  needed: string[]
+  /** Mods recommended for players' own games. */
+  clientMods: ClientMod[]
+}
+export type TextSettings = {
   name: string
   tagline: string
   kicker: string
@@ -14,10 +20,11 @@ export type SiteSettings = {
   description: string
   url: string
 }
+export type ClientMod = { name: string; url: string; note: string }
 export type Site = SiteSettings & { map: boolean; mirror: boolean }
 
 /** The fields an operator can change, in the order the Settings page shows them. */
-export const FIELDS: { key: keyof SiteSettings; label: string; hint: string; max: number }[] = [
+export const FIELDS: { key: keyof TextSettings; label: string; hint: string; max: number }[] = [
   { key: 'name', label: 'Name', hint: 'Big, at the top of the sidebar', max: 24 },
   { key: 'tagline', label: 'Tagline', hint: 'Small, under the name', max: 40 },
   { key: 'kicker', label: 'Overview label', hint: 'Small, above the overview heading', max: 40 },

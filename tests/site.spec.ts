@@ -684,10 +684,10 @@ test('a click plays the game\'s click sound, unless turned off', async ({ page }
   const played = () => page.evaluate(() => (window as unknown as { played: number[] }).played.length)
   await page.getByRole('link', { name: /Alex/ }).click()
   await expect.poll(played).toBe(1)
-  // On a phone the toggle is in the menu.
-  const menu = page.getByRole('button', { name: 'Menu', exact: true })
-  if (await menu.isVisible()) await menu.click()
-  const toggle = page.getByRole('button', { name: /Click sounds/ }).filter({ visible: true })
+  // The switch is on the Settings page, for everyone.
+  await go(page, 'Settings')
+  const toggle = page.getByRole('button', { name: 'Click sounds' })
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   const before = await played()
@@ -724,11 +724,15 @@ test('operators change the settings; everyone else is told how', async ({ page }
   })
 
   await page.goto('/settings')
-  await expect(page.getByText('Sign in first')).toBeVisible()
+  // Everyone has the click sound; only operators the site's own settings.
+  await expect(page.getByRole('button', { name: 'Click sounds' })).toBeVisible()
+  await expect(page.getByText(/type \/web in game/)).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
 
   me = { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: false }
   await page.reload()
-  await expect(page.getByText('Operators only')).toBeVisible()
+  await expect(page.getByText(/isn’t an operator/)).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
 
   me = { ...me, admin: true }
   await page.reload()
@@ -737,7 +741,64 @@ test('operators change the settings; everyone else is told how', async ({ page }
   await name.fill('Blocky ')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  expect(posted).toEqual([{ ...Object.fromEntries(Object.entries(SITE).filter(([k]) => k !== 'map' && k !== 'mirror')), name: 'Blocky ' }])
+  expect(posted).toEqual([
+    { ...Object.fromEntries(Object.entries(SITE).filter(([k]) => k !== 'map' && k !== 'mirror')), name: 'Blocky ', needed: [], clientMods: [] },
+  ])
   // Shown everywhere at once.
   await expect(page.getByText('Blocky', { exact: true }).filter({ visible: true }).first()).toBeVisible()
+})
+
+const MODS = [
+  { id: 'lithium', name: 'Lithium', version: '0.26.4', description: 'No-compromises game logic optimization mod.', authors: ['JellySquid'], url: 'https://modrinth.com/mod/lithium', environment: '*' },
+  { id: 'voicechat', name: 'Simple Voice Chat', version: '2.6.27', description: 'Proximity voice chat.', authors: ['henkelmax'], url: 'https://modrepo.de/minecraft/voicechat/overview', environment: '*' },
+]
+
+test('the mods page lists what the server runs, what players need and what they might like', async ({ page }) => {
+  await page.unroute('/api/site')
+  await serveSite(page, { needed: ['voicechat'], clientMods: [{ name: 'Sodium', url: 'https://modrinth.com/mod/sodium', note: 'More frames' }] })
+  await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS } }))
+  await serve(page, stream([steve]))
+  await page.goto('/')
+  await go(page, 'Mods')
+  await expect(page.getByRole('heading', { name: 'Lithium' })).toBeVisible()
+  const voice = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Simple Voice Chat' }) })
+  await expect(voice.getByText('Also needed in your game')).toBeVisible()
+  const lithium = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Lithium' }) })
+  await expect(lithium.getByText('Also needed in your game')).toHaveCount(0)
+  await expect(page.getByText('To play here')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recommended for your game' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Get it ↗' })).toHaveAttribute('href', 'https://modrinth.com/mod/sodium')
+})
+
+test('operators choose which mods players need and recommend others', async ({ page }) => {
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: true } }))
+  await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS } }))
+  const posted: Record<string, unknown>[] = []
+  await page.route('/api/chat/settings', (route) => {
+    const body = route.request().postDataJSON()
+    posted.push(body)
+    return route.fulfill({ json: body })
+  })
+  await page.goto('/settings')
+  await page.getByRole('checkbox', { name: 'Simple Voice Chat' }).check()
+  await page.getByRole('button', { name: 'Add a mod' }).click()
+  await page.getByRole('textbox', { name: 'Recommended mod 1: name' }).fill('Sodium')
+  await page.getByRole('textbox', { name: 'Recommended mod 1: link' }).fill('https://modrinth.com/mod/sodium')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  expect(posted[0].needed).toEqual(['voicechat'])
+  expect(posted[0].clientMods).toEqual([{ name: 'Sodium', url: 'https://modrinth.com/mod/sodium', note: '' }])
+})
+
+test('the settings use the whole width, two fields to a row on a wide screen', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'one column on a phone')
+  await page.route('/api/chat/me', (route) => route.fulfill({ json: { player: { uuid: steve.uuid, name: 'Steve' }, open: true, admin: true } }))
+  await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS } }))
+  await page.goto('/settings')
+  const name = await page.getByRole('textbox', { name: 'Name' }).boundingBox()
+  const tagline = await page.getByRole('textbox', { name: 'Tagline' }).boundingBox()
+  expect(Math.round(tagline!.y)).toBe(Math.round(name!.y))
+  const main = await page.locator('main').boundingBox()
+  const panel = await page.getByRole('region', { name: 'This browser' }).boundingBox()
+  expect(panel!.width).toBeGreaterThan(main!.width * 0.9)
 })

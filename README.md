@@ -71,10 +71,19 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   out on the page for that browser. Only JSON from the site's own pages is taken, at most 256
   characters with control characters and `§` codes taken out, five in a burst then one every 1.5 s.
 - **Settings**: what the site calls itself (name, tagline, the overview's heading, the join
-  address, the description for link previews), in the server's `config/live-stats/site.json`.
-  Edit it by hand or on the Settings page, which appears in the menu for a player signed in with
-  `/web` who is an operator on the server (checked again on every save, `/api/chat/settings`).
-  `/api/site` gives them to the page with whether there's a map and whether this is the mirror.
+  address, the description for link previews) and the Mods page's two lists (`needed`: ids of
+  the server's mods players need in their own game too; `clientMods`: `{ name, url, note }`
+  recommended for players' games), in the server's `config/live-stats/site.json`. Edit it by
+  hand or on the Settings page: everyone sees that page (the click sound switch is there), but
+  only a player signed in with `/web` who is an operator on the server gets the site's settings
+  (checked again on every save, `/api/chat/settings`). `/api/site` gives them to the page with
+  whether there's a map and whether this is the mirror.
+- **Mods** (`Mods.java`, `/api/mods`): the mods the server runs, listed once at start: the jars
+  in its `mods/` folder (not the libraries nested inside them, nor the game, Java and Fabric
+  Loader), with name, version, description, authors and homepage. Each one's icon is copied out
+  of its jar to `cache/mods/<id>.png` (served at `/data/mods/`), so the mirror has them too, and
+  the list goes in the mirror's copy. Which mods players need is the operators' call (above): a
+  mod's own `environment` says `*` for nearly everything, whether a client needs it or not.
 - **Names, icons, skins, the click** (`Assets.java`, served at `/data/`, built into
   `config/live-stats/cache`, rebuilt when anything below changes, checked every 10 minutes):
   - `assets.json`: the game's name for every statistic, item, block and mob, from the server's
@@ -88,7 +97,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   - `skins/<uuid>.png`: from Mojang's session server, refreshed once a day.
   - `sounds/click.ogg`: the game's button click, which comes with the icon export. The page
     plays it on every click that does something (`src/lib/click.ts`), unless the visitor turns
-    it off in the sidebar.
+    it off on the Settings page.
 
 ### Icons
 
@@ -239,7 +248,11 @@ row.
   lag.
 - **Map** (`/map`): BlueMap's own web app, served at `/map/` (with the slash) and shown in an
   iframe; only with BlueMap
-- **Settings** (`/settings`): what the site calls itself, for operators (see Settings above)
+- **Mods** (`/mods`): the server's mods as cards (icon, version, description, authors, link),
+  those players need marked and summed up in a "To play here" box at the top, then the mods
+  recommended for players' own games
+- **Settings** (`/settings`): for everyone, this browser's click sound; for operators, the site's
+  settings, which of the server's mods players need, and the recommended mods (see Settings above)
 
 ## Named mobs
 

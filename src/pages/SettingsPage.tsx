@@ -1,83 +1,237 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Notice, PageTitle } from '../components/Section'
+import { Icon } from '../components/Icon'
+import { PageTitle } from '../components/Section'
+import { SoundToggle } from '../components/SoundToggle'
 import { useMe } from '../lib/chat'
-import { FIELDS, useSaveSettings, useSite, type SiteSettings } from '../lib/site'
+import { modIcon, useMods } from '../lib/mods'
+import { FIELDS, useSaveSettings, useSite, type ClientMod, type SiteSettings, type TextSettings } from '../lib/site'
 
 /**
- * What the site calls itself, for the server's operators to change. They sign in as for the chat
- * (/web in game); the server checks they're an operator every time they save.
+ * Settings. Everyone gets this browser's own (the click sound). The site's settings (what it calls
+ * itself, the mods lists) are for the server's operators: they sign in as for the chat (/web in
+ * game), and the server checks they're an operator every time they save.
  */
 export function SettingsPage() {
+  return (
+    <PageTitle title="Settings">
+      <div className="flex flex-col gap-4">
+        <section aria-labelledby="browser-settings" className="panel flex flex-col gap-3 p-5">
+          <div>
+            <h2 id="browser-settings" className="pixel text-xl font-medium">
+              This browser
+            </h2>
+            <p className="text-sm text-dim">Only for you, on this device.</p>
+          </div>
+          <SoundToggle />
+        </section>
+        <ServerSettings />
+      </div>
+    </PageTitle>
+  )
+}
+
+/** The site's own settings, for operators; anyone else is told how they'd get to them. */
+function ServerSettings() {
   const { data: me, isPending } = useMe()
   const { data: site } = useSite()
 
-  if (isPending || !site) return <Notice title="Loading…" />
-  if (site.mirror) {
-    return <Notice title="The server is offline">The settings can be changed while it’s running.</Notice>
-  }
-  if (!me?.player) {
-    return (
-      <Notice title="Sign in first">
-        Type <kbd className="pixel text-ink">/web</kbd> in game and open the link it gives you, then come back here. Only the
-        server’s operators can change the settings.
-      </Notice>
+  let notice
+  if (isPending || !site) notice = 'Loading…'
+  else if (site.mirror) notice = 'The server is offline. Its operators can change the site’s settings while it’s running.'
+  else if (!me?.player) {
+    notice = (
+      <>
+        The server’s operators can change the site’s settings here: type <kbd className="pixel text-ink">/web</kbd> in game and
+        open the link it gives you, then come back.
+      </>
+    )
+  } else if (!me.admin) {
+    notice = (
+      <>
+        You’re signed in as {me.player.name}, who isn’t an operator on the server, so the site’s settings are for others to
+        change. <Link to="/" className="text-grass hover:underline">Back to the overview</Link>
+      </>
     )
   }
-  if (!me.admin) {
+  if (notice) {
     return (
-      <Notice title="Operators only">
-        You’re signed in as {me.player.name}, who isn’t an operator on the server. <Link to="/" className="text-grass hover:underline">Back to the overview</Link>
-      </Notice>
+      <section aria-label="Server settings" className="panel p-5">
+        <p className="text-sm text-dim">{notice}</p>
+      </section>
     )
   }
-  return <SettingsForm site={site} />
+  return <SettingsForm site={site!} />
+}
+
+const INPUT =
+  'h-10 w-full border-2 border-edge bg-ground px-3 text-sm transition-colors outline-none placeholder:text-faint hover:border-edge-hi focus:border-grass'
+
+/** Only what the operator can change, not whether there's a map and the like. */
+function editable(site: SiteSettings): SiteSettings {
+  return {
+    ...(Object.fromEntries(FIELDS.map(({ key }) => [key, site[key]])) as TextSettings),
+    needed: [...(site.needed ?? [])],
+    clientMods: (site.clientMods ?? []).map((mod) => ({ ...mod })),
+  }
 }
 
 function SettingsForm({ site }: { site: SiteSettings }) {
   const save = useSaveSettings()
-  // Only the fields themselves, not whether there's a map and the like.
-  const [values, setValues] = useState(() => Object.fromEntries(FIELDS.map(({ key }) => [key, site[key]])) as SiteSettings)
+  const { data: mods } = useMods()
+  const [values, setValues] = useState(() => editable(site))
   const [saved, setSaved] = useState(false)
 
-  const changed = FIELDS.some(({ key }) => values[key] !== site[key])
+  const changed = JSON.stringify(values) !== JSON.stringify(editable(site))
+  const change = (next: SiteSettings) => {
+    setValues(next)
+    setSaved(false)
+    save.reset()
+  }
+  const setMod = (i: number, field: keyof ClientMod, value: string) =>
+    change({ ...values, clientMods: values.clientMods.map((mod, j) => (j === i ? { ...mod, [field]: value } : mod)) })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     save.mutate(values, {
       onSuccess: (stored) => {
-        setValues(stored)
+        setValues(editable(stored))
         setSaved(true)
       },
     })
   }
 
   return (
-    <PageTitle title="Settings">
-      <form onSubmit={submit} className="panel flex max-w-2xl flex-col gap-4 p-5">
-        <p className="text-sm text-dim">
-          What the site calls itself. Saved in the server’s <code className="text-ink">config/live-stats/site.json</code>, which
-          can also be edited by hand.
-        </p>
-        {FIELDS.map(({ key, label, hint, max }) => (
-          <label key={key} className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{label}</span>
-            <input
-              aria-label={label}
-              aria-describedby={`${key}-hint`}
-              value={values[key]}
-              maxLength={max}
-              onChange={(event) => {
-                setValues({ ...values, [key]: event.target.value })
-                setSaved(false)
-                save.reset()
-              }}
-              className="h-10 border-2 border-edge bg-ground px-3 text-sm transition-colors outline-none placeholder:text-faint hover:border-edge-hi focus:border-grass"
-            />
-            <span id={`${key}-hint`} className="text-xs text-faint">
-              {hint}
-            </span>
-          </label>
-        ))}
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <fieldset className="panel flex flex-col gap-4 p-5">
+          <legend className="sr-only">The site</legend>
+          <div>
+            <h2 className="pixel text-xl font-medium">The site</h2>
+            <p className="text-sm text-dim">
+              What it calls itself. Saved with the rest of this page in the server’s{' '}
+              <code className="text-ink">config/live-stats/site.json</code>, which can also be edited by hand.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {FIELDS.map(({ key, label, hint, max }) => (
+              <label key={key} className="flex flex-col gap-1">
+                <span className="text-sm font-medium">{label}</span>
+                <input
+                  aria-label={label}
+                  aria-describedby={`${key}-hint`}
+                  value={values[key]}
+                  maxLength={max}
+                  onChange={(event) => change({ ...values, [key]: event.target.value })}
+                  className={INPUT}
+                />
+                <span id={`${key}-hint`} className="text-xs text-faint">
+                  {hint}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="panel flex flex-col gap-4 p-5">
+          <legend className="sr-only">Mods players need</legend>
+          <div>
+            <h2 className="pixel text-xl font-medium">Mods players need</h2>
+            <p className="text-sm text-dim">
+              Which of the server’s mods players should install in their own game too. The Mods page marks them. A mod’s own files
+              can’t say this reliably, so it’s up to you.
+            </p>
+          </div>
+          {!mods?.length ? (
+            <p className="text-sm text-faint">{mods ? 'The server hasn’t listed its mods.' : 'Loading the server’s mods…'}</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {mods.map((mod) => (
+                <label
+                  key={mod.id}
+                  className="flex cursor-pointer items-center gap-3 border-2 border-edge bg-ground px-3 py-2 transition-colors hover:border-edge-hi has-checked:border-grass-dim"
+                >
+                  <input
+                    type="checkbox"
+                    checked={values.needed.includes(mod.id)}
+                    onChange={(event) =>
+                      change({
+                        ...values,
+                        needed: event.target.checked ? [...values.needed, mod.id] : values.needed.filter((id) => id !== mod.id),
+                      })
+                    }
+                    className="size-4 shrink-0 accent-grass"
+                  />
+                  <Icon src={modIcon(mod)} className="size-7" />
+                  <span className="min-w-0 truncate text-sm">{mod.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset className="panel flex flex-col gap-4 p-5">
+          <legend className="sr-only">Recommended for players</legend>
+          <div>
+            <h2 className="pixel text-xl font-medium">Recommended for players</h2>
+            <p className="text-sm text-dim">
+              Mods the server doesn’t run but players might like in their own game (performance, minimaps, shaders). Shown on the Mods
+              page.
+            </p>
+          </div>
+          {values.clientMods.length > 0 && (
+            <ul className="flex flex-col gap-3">
+              {values.clientMods.map((mod, i) => (
+                <li
+                  key={i}
+                  className="grid grid-cols-1 gap-2 border-2 border-edge bg-ground/40 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto] md:border-0 md:bg-transparent md:p-0"
+                >
+                  <input
+                    aria-label={`Recommended mod ${i + 1}: name`}
+                    placeholder="Name, such as Sodium"
+                    value={mod.name}
+                    maxLength={60}
+                    onChange={(event) => setMod(i, 'name', event.target.value)}
+                    className={INPUT}
+                  />
+                  <input
+                    aria-label={`Recommended mod ${i + 1}: link`}
+                    placeholder="https://modrinth.com/mod/…"
+                    value={mod.url}
+                    maxLength={200}
+                    inputMode="url"
+                    onChange={(event) => setMod(i, 'url', event.target.value)}
+                    className={INPUT}
+                  />
+                  <input
+                    aria-label={`Recommended mod ${i + 1}: note`}
+                    placeholder="Why, in a few words (optional)"
+                    value={mod.note}
+                    maxLength={200}
+                    onChange={(event) => setMod(i, 'note', event.target.value)}
+                    className={INPUT}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => change({ ...values, clientMods: values.clientMods.filter((_, j) => j !== i) })}
+                    aria-label={`Remove recommended mod ${i + 1}${mod.name ? ` (${mod.name})` : ''}`}
+                    className="tab h-10 px-3 text-sm"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {values.clientMods.length < MOST_CLIENT_MODS && (
+            <button
+              type="button"
+              onClick={() => change({ ...values, clientMods: [...values.clientMods, { name: '', url: '', note: '' }] })}
+              className="tab h-10 self-start px-4 text-sm"
+            >
+              Add a mod
+            </button>
+          )}
+        </fieldset>
+
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={!changed || save.isPending} className="tab h-10 px-4 disabled:opacity-50">
             Save
@@ -90,6 +244,8 @@ function SettingsForm({ site }: { site: SiteSettings }) {
           {saved && !changed && <span className="text-sm text-grass">Saved</span>}
         </div>
       </form>
-    </PageTitle>
   )
 }
+
+/** As many as the server keeps (Settings.java). */
+const MOST_CLIENT_MODS = 30

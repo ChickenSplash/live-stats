@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
  *   GET  /api/perf           ?from=&to=&step= → how the server coped, in buckets of step minutes
  *   GET  /api/uptime         ?from=&to=&step= → seconds running and paused, in buckets
  *   GET  /api/site           the settings, and whether there's a map and whether this is the mirror
+ *   GET  /api/mods           { mods } the server runs (icons at /data/mods/&lt;id&gt;.png)
  *   GET  /api/chat           ?before=&limit= → older chat lines
  *   GET  /api/chat/me        who this browser is signed in as, whether it can write, whether they're an operator
  *   POST /api/chat/link      { code } from /web's link → signs this browser in
@@ -103,6 +104,8 @@ public final class Site {
     private Map<String, JsonObject> players = new LinkedHashMap<>();
     /** id → a named mob, as the mod sends it. */
     private Map<String, JsonObject> mobs = new LinkedHashMap<>();
+    /** The mods the server runs, as the mod listed them at start (or the copy had them). */
+    private JsonArray mods = new JsonArray();
     private boolean online;
     /** When the mod was last heard from, in milliseconds since 1970. */
     private long updated;
@@ -137,6 +140,11 @@ public final class Site {
     /** For the mod: the site's settings file. */
     public static Settings settings(Path file) {
         return new Settings(file);
+    }
+
+    /** For the mod: the mods the server runs, listed once at start. */
+    public synchronized void mods(JsonArray list) {
+        mods = list.deepCopy();
     }
 
     public void start(int port) throws IOException {
@@ -490,6 +498,7 @@ public final class Site {
         s.add("mobs", mobList);
         s.add("settings", settings.values());
         s.addProperty("map", map != null && map.available());
+        s.add("mods", mods.deepCopy());
         return s;
     }
 
@@ -533,6 +542,7 @@ public final class Site {
             }
             mobs = nextMobs;
             mirroredMap = state.has("map") && state.get("map").getAsBoolean();
+            mods = state.has("mods") && state.get("mods").isJsonArray() ? state.getAsJsonArray("mods") : new JsonArray();
             online = false;
             broadcast(snapshot());
         }
@@ -663,6 +673,13 @@ public final class Site {
         long now = System.currentTimeMillis();
         switch (path) {
             case "site" -> Http.json(exchange, 200, site());
+            case "mods" -> {
+                JsonObject result = new JsonObject();
+                synchronized (this) {
+                    result.add("mods", mods.deepCopy());
+                }
+                Http.json(exchange, 200, result);
+            }
             case "history" -> {
                 String type = q.getOrDefault("type", "");
                 String key = q.get("key");
@@ -768,7 +785,8 @@ public final class Site {
         }
         JsonObject body;
         try {
-            String text = Http.body(exchange, 4096);
+            // The settings, with their lists of mods, are the largest thing sent here.
+            String text = Http.body(exchange, 16384);
             body = JsonParser.parseString(text == null ? "" : text).getAsJsonObject();
         } catch (RuntimeException e) {
             Http.error(exchange, 400, "A JSON object, please");

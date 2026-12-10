@@ -3,8 +3,6 @@ import { NavLink } from 'react-router'
 import { ItemGlyph } from './ItemGlyph'
 import { CopyAddress } from './CopyAddress'
 import { LiveBadge } from './LiveBadge'
-import { SoundToggle } from './SoundToggle'
-import { useMe } from '../lib/chat'
 import { useSite } from '../lib/site'
 
 /** Each page and the item it's shown with, from the game's own icons (stand-ins after the first). */
@@ -17,6 +15,7 @@ const NAV = [
   { to: '/chat', label: 'Chat', end: false, icon: ['oak_sign'] },
   { to: '/performance', label: 'Performance', end: false, icon: ['clock'] },
   { to: '/map', label: 'Map', end: false, icon: ['filled_map'] },
+  { to: '/mods', label: 'Mods', end: false, icon: ['crafting_table'] },
 ]
 
 const SETTINGS = { to: '/settings', label: 'Settings', end: false, icon: ['comparator'] }
@@ -45,9 +44,8 @@ export function Brand({ onClick }: { onClick?: () => void }) {
  */
 function SidebarBody({ close }: { close?: () => void }) {
   const site = useSite().data
-  const admin = useMe().data?.admin
-  // The Map tab only with a BlueMap to show; Settings only for operators.
-  const pages = [...NAV.filter((item) => item.to !== '/map' || site?.map), ...(admin ? [SETTINGS] : [])]
+  // The Map tab only with a BlueMap to show. Settings is for everyone (the click sound); the site's own settings in it are for operators.
+  const pages = [...NAV.filter((item) => item.to !== '/map' || site?.map), SETTINGS]
   return (
     <div className="flex h-full flex-col gap-5 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -74,7 +72,6 @@ function SidebarBody({ close }: { close?: () => void }) {
       <div className="mt-auto flex flex-col gap-2 border-t-2 border-edge pt-4">
         <LiveBadge />
         <CopyAddress className="justify-between" />
-        <SoundToggle />
       </div>
     </div>
   )

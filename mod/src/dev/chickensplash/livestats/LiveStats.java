@@ -176,6 +176,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             chat.siteUrl(() -> settings.values().get("url").getAsString());
             site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),
                 settings, Chat.secret(server), BlueMap.route(server));
+            site.mods(Mods.list(assets.folder().resolve("mods")));
             site.start(port);
             assets.start();
             LOG.info("Live stats for {} players: the website is on port {}", players.size(), port);
