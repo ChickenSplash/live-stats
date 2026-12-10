@@ -302,5 +302,9 @@ from before recording, spread over the hours the server's logs show them online
 (`scripts/sessions.mjs` reads the logs). So the graphs add up to the totals, and anything
 before `meta.estimated_before` in `history.db` is an estimate. The server's on, paused and off
 bands were filled the same way from the logs (`scripts/uptime.mjs`, `relay/backfill-uptime.mjs`).
+The creative server, which never had the relay, was filled the same way on 10 Dec 2026 by
+`scripts/backfill-world.mjs <server data folder> [--write | --undo]` (the world's stats files and
+logs, run with the server stopped; its pre-backfill `history.db` is in
+`~/.local/state/mc-stats-backups/creative-before-backfill-20261210/`).
 The site treats an empty server ticking at nothing as paused, as mods before 2.3.1 only said so
 for `/tick freeze`.
