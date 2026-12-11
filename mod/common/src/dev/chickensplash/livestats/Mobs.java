@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -169,10 +168,14 @@ public final class Mobs {
         this.playerName = playerName;
     }
 
-    /** The world's events, once, at start-up: they look for whichever Mobs is active. */
-    static void register() {
-        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> guard(() -> active.track(entity)));
-        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> guard(() -> active.unloaded(entity)));
+    /** An entity loading into a server world, from the loader's event: it looks for whichever Mobs is active. */
+    public static void entityLoaded(Entity entity) {
+        guard(() -> active.track(entity));
+    }
+
+    /** An entity leaving a server world (unloaded, or gone), from the loader's event. */
+    public static void entityUnloaded(Entity entity) {
+        guard(() -> active.unloaded(entity));
     }
 
     /** Before the worlds load, so nothing loading goes unseen. */

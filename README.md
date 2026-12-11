@@ -15,14 +15,16 @@ every player's statistics are on a web page, updating every second.
 
 ## Requirements
 
-- Minecraft **26.4** with Fabric Loader 0.16 or later
-- [Fabric API](https://modrinth.com/mod/fabric-api)
+- Minecraft **26.4** with either
+  - Fabric Loader 0.16 or later and [Fabric API](https://modrinth.com/mod/fabric-api), or
+  - NeoForge (26.4 builds)
 - Java 25
 
 ## Install
 
-1. Download `live-stats-<version>.jar` from the [releases](https://github.com/ChickenSplash/live-stats/releases)
-   and put it in the server's `mods/` folder.
+1. Download the jar for your loader from the [releases](https://github.com/ChickenSplash/live-stats/releases)
+   (`live-stats-fabric-<version>.jar` or `live-stats-neoforge-<version>.jar`) and put it in the
+   server's `mods/` folder.
 2. Start the server. The site is on port **8101**: `http://<server address>:8101`.
 3. Open that port to the internet (or put it behind a reverse proxy, see below) for players to
    reach it.
@@ -63,7 +65,7 @@ come from your own copy of the game, made once in a few minutes. Until then item
 squares, and the site's Settings page tells operators how (signed in with `/web`). It tells them
 again if a later Minecraft update adds items the pictures don't have yet.
 
-1. Put the same jar (and Fabric API) in a client's `mods/`, join any world and press **Export
+1. Put the same jar (and Fabric API, on Fabric) in a client's `mods/`, join any world and press **Export
    icons** at the bottom of the pause menu.
 2. Copy the `live-stats-icons` folder from the game folder into the server's `config/live-stats`
    folder, as it is. The site picks it up within a minute of the copy finishing.

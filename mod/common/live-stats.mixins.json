@@ -12,7 +12,9 @@
     "EntityMixin",
     "LivingEntityMixin",
     "MagmaCubeMixin",
+    "MinecraftServerMixin",
     "MobMixin",
+    "PlayerListMixin",
     "PlayerMixin",
     "ServerPlayerMixin"
   ]

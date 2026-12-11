@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#111214">
   <title>Live Stats · a website for your Minecraft server</title>
-  <meta name="description" content="A Fabric mod that turns your Minecraft server into its own website: live player statistics, inventories, history, chat both ways, named mobs and performance. One jar, nothing else to run.">
+  <meta name="description" content="A Fabric and NeoForge mod that turns your Minecraft server into its own website: live player statistics, inventories, history, chat both ways, named mobs and performance. One jar, nothing else to run.">
   <meta property="og:title" content="Live Stats">
   <meta property="og:description" content="A website for your Minecraft server, served by the server itself. One jar, nothing else to run.">
   <meta property="og:image" content="shots/overview.png">
@@ -132,17 +132,18 @@
   <main>
     <div class="hero">
       <div class="wrap">
-        <div class="kicker">Fabric mod · server side</div>
+        <div class="kicker">Fabric and NeoForge mod · server side</div>
         <h1>Your server,<br>live on the web</h1>
         <p class="lead">Live Stats turns your Minecraft server into its own website: every player's statistics updating each second, their inventories, history graphs, the chat both ways and how the server is coping. One jar, nothing else to run.</p>
         <div class="ctas">
           <!-- The jar itself; point it at the new file on each release (docs/development.md, Releasing). -->
-          <a class="btn primary" href="https://github.com/ChickenSplash/live-stats/releases/download/v3.3.1/live-stats-3.3.1.jar" download>Download <small>3.3.1 .jar</small></a>
+          <a class="btn primary" href="https://github.com/ChickenSplash/live-stats/releases/download/v3.4.0/live-stats-fabric-3.4.0.jar" download>Fabric <small>3.4.0 .jar</small></a>
+          <a class="btn primary" href="https://github.com/ChickenSplash/live-stats/releases/download/v3.4.0/live-stats-neoforge-3.4.0.jar" download>NeoForge <small>3.4.0 .jar</small></a>
           <!-- Fill in once the listings are live. -->
           <a class="btn" href="#" aria-disabled="true">Modrinth <small>soon</small></a>
           <a class="btn" href="#" aria-disabled="true">CurseForge <small>soon</small></a>
         </div>
-        <div class="meta">Minecraft 26.4 · Fabric · GPL-3.0</div>
+        <div class="meta">Minecraft 26.4 · Fabric · NeoForge · GPL-3.0</div>
         <div class="frame"><img src="shots/overview.png" alt="The overview page: server totals, players online now, and records" width="2880" height="1800"></div>
       </div>
     </div>
@@ -209,11 +210,11 @@
         <h2>Install in a minute</h2>
         <p class="sub">No database, no web server, no second program.</p>
         <ol class="steps">
-          <li><div><strong>Drop the jar in <code>mods/</code></strong><span>On the server, next to Fabric API. Players don't need it.</span></div></li>
+          <li><div><strong>Drop the jar in <code>mods/</code></strong><span>On the server: the Fabric jar next to Fabric API, or the NeoForge jar on its own. Players don't need it.</span></div></li>
           <li><div><strong>Start the server</strong><span>The site is on <code>http://localhost:8101</code> (or the server's own address from other devices at home). You only need to port forward <code>8101</code> for your friends.</span></div></li>
           <li><div><strong>Name it on the Settings page</strong><span>Type <code>/web</code> in game as an operator, open the link and give the site its name, tagline and join address.</span></div></li>
         </ol>
-        <p class="req">Needs Minecraft 26.4, Fabric Loader 0.16 or later, Fabric API and Java 25. Full details in the <a href="https://github.com/ChickenSplash/live-stats#readme">README</a>.</p>
+        <p class="req">Needs Minecraft 26.4 and Java 25, with Fabric Loader 0.16 or later and Fabric API, or NeoForge. Full details in the <a href="https://github.com/ChickenSplash/live-stats#readme">README</a>.</p>
       </div>
     </section>
 

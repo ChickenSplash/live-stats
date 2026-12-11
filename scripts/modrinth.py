@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Publish Live Stats on Modrinth: the project page (from docs/modrinth.md), icon, gallery, and a
-version from mod/build/jar. Needs MODRINTH_TOKEN in .env (never committed; never printed here).
+version from mod/build/jar (one Modrinth version per loader). Needs MODRINTH_TOKEN in .env (never committed; never printed here).
 
   scripts/modrinth.py page [--new-gallery]   # description, tags, links, icon, gallery (only if empty, unless --new-gallery)
-  scripts/modrinth.py version 3.2.3   # upload that jar, changelog from the GitHub release
+  scripts/modrinth.py version 3.4.0   # upload the Fabric and NeoForge jars, changelog from the GitHub release
 """
 import json, pathlib, subprocess, sys, urllib.request, uuid
 
@@ -12,7 +12,7 @@ API = 'https://api.modrinth.com/v2'
 SLUG = 'live-stats'
 FABRIC_API = 'P7dR8mSH'
 # The Minecraft version the jar is for, from fabric.mod.json's range ("~26.4" -> "26.4").
-MINECRAFT = json.loads((ROOT / 'mod/fabric.mod.json').read_text())['depends']['minecraft'].lstrip('~^>=')
+MINECRAFT = json.loads((ROOT / 'mod/fabric/fabric.mod.json').read_text())['depends']['minecraft'].lstrip('~^>=')
 TOKEN = next(l.split('=', 1)[1].strip() for l in (ROOT / '.env').read_text().splitlines() if l.startswith('MODRINTH_TOKEN='))
 
 
@@ -62,15 +62,28 @@ def page():
         print(f'page: gallery {title}')
 
 
+# Each loader's jar is a version of its own, so only the Fabric one asks for Fabric API.
+LOADERS = {
+    'fabric': ('Fabric', [{'project_id': FABRIC_API, 'dependency_type': 'required'}]),
+    'neoforge': ('NeoForge', []),
+}
+
+
 def version(number):
-    jar = ROOT / f'mod/build/jar/live-stats-{number}.jar'
     notes = subprocess.run(['gh', 'release', 'view', f'v{number}', '--json', 'body', '-q', '.body'],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    pid = call('GET', f'/project/{SLUG}')['id']
+    for loader, (name, dependencies) in LOADERS.items():
+        upload(number, loader, name, dependencies, notes, pid)
+
+
+def upload(number, loader, name, dependencies, notes, pid):
+    jar = ROOT / f'mod/build/jar/{loader}/live-stats-{loader}-{number}.jar'
     data = {
-        'name': f'Live Stats {number}', 'version_number': number, 'changelog': notes,
-        'dependencies': [{'project_id': FABRIC_API, 'dependency_type': 'required'}],
-        'game_versions': [MINECRAFT], 'version_type': 'release', 'loaders': ['fabric'], 'featured': True,
-        'project_id': call('GET', f'/project/{SLUG}')['id'], 'file_parts': ['jar'], 'primary_file': 'jar',
+        'name': f'Live Stats {number} ({name})', 'version_number': f'{number}+{loader}', 'changelog': notes,
+        'dependencies': dependencies,
+        'game_versions': [MINECRAFT], 'version_type': 'release', 'loaders': [loader], 'featured': True,
+        'project_id': pid, 'file_parts': ['jar'], 'primary_file': 'jar',
     }
     boundary = uuid.uuid4().hex
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="data"\r\nContent-Type: application/json\r\n\r\n'

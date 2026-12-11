@@ -2,17 +2,37 @@
 
 Building the jar, running a test server and the browser tests.
 
-## Building the jar
+## Building the jars
 
-`mod/build.sh` builds the whole mod, website included, into one jar. Build it with `mod/build.sh [server data folder] [client jar]`: plain `javac` in Docker against
-that server's own jars (Minecraft 26.x is unobfuscated, so there is no Gradle or Loom), with the
-app built by npm into the jar and SQLite (`sqlite-jdbc`, the common platforms' native libraries
-only) nested inside, giving `mod/build/jar/live-stats-<version>.jar`. It needs Fabric API. After
-a Minecraft update, rebuild against the new server and try it on the test server first.
+`mod/build.sh [Fabric server data folder] [client jar]` builds the whole mod, website included,
+for both loaders: plain `javac` in Docker against the servers' own jars (Minecraft 26.x is
+unobfuscated, so there is no Gradle, Loom or ModDevGradle, and the same classes work under
+either loader), with the app built by npm and SQLite (`sqlite-jdbc`, the common platforms'
+native libraries only) nested inside, giving
+
+- `mod/build/jar/fabric/live-stats-fabric-<version>.jar`
+- `mod/build/jar/neoforge/live-stats-neoforge-<version>.jar`
+
+The layout:
+
+| Folder | What | Compiled against |
+|---|---|---|
+| `mod/common/src` | nearly everything, mixins included | the plain game (the Fabric server's jars, minus Fabric) |
+| `mod/common/client` | the icon export | the client jar and Prism's libraries |
+| `mod/fabric/` | entry points, `fabric.mod.json` (the version lives here) | Fabric API from that server's `mods/`, Prism's for the client |
+| `mod/neoforge/` | entry points, `neoforge.mods.toml` (`${version}` and `${minecraft}` filled in from `fabric.mod.json`) | the NeoForge test server's `libraries/` (`mod/test-neoforge`) |
+
+So the NeoForge test server must have started once (it installs NeoForge), and again after
+changing its `NEOFORGE_VERSION`. Keep `common/` free of loader classes: anything a loader has
+to provide goes through `Platform` or an entry point. NeoForge mod ids can't have dashes, so
+there the mod is `live_stats`. SQLite is nested the Fabric way (`META-INF/jars`, with a
+`fabric.mod.json`) and the NeoForge way (`META-INF/jarjar` with `metadata.json`).
+
+After a Minecraft update, rebuild against the new servers and try both on their test servers first.
 
 ### After a Minecraft update
 
-1. Set `VERSION` in `mod/test/compose.yaml`, move the old jar out of `mod/build/jar` (the test server copies that folder into its `mods/`) and start the test server once, so it fetches the new game jars.
+1. Set `VERSION` in `mod/test/compose.yaml` (and `VERSION` plus `NEOFORGE_VERSION` in `mod/test-neoforge/compose.yaml`), move the old jars out of `mod/build/jar` (each test server copies its loader's folder into its `mods/`) and start both test servers once, so they fetch the new game jars.
 2. Make sure the Prism instance for the new version has its Fabric API jar (the client half compiles against it) and has been launched once, so Prism has the client jar.
 3. `mod/build.sh mod/test/data`: the Minecraft version is the newest folder in that server's `versions/`, and only it goes on the classpath.
 4. Unobfuscated jars make API changes easy to find: unzip the class from the server or client jar into `mod/build/peek/` and run `javap` on it in the `eclipse-temurin:25-jdk` image (no JDK on this PC). Deprecations fail the build (`-Werror`).
@@ -21,7 +41,11 @@ a Minecraft update, rebuild against the new server and try it on the test server
 
 The settings (environment variables and `site.json`) are in the [README](../README.md#configuration).
 
-The test server (`mod/test`) is a flat world in offline mode with Carpet for fake players,
+The NeoForge test server (`mod/test-neoforge`, site on `localhost:8113`, game on `localhost:25597`)
+is the same with NeoForge and nothing else: no Carpet, so no fake players there; `rcon-cli say`
+checks chat.
+
+The Fabric test server (`mod/test`) is a flat world in offline mode with Carpet for fake players,
 Lithium because the real server has it, and BlueMap:
 
 ```
@@ -37,7 +61,7 @@ npm install
 npm run dev                  # Vite, proxies /data/, /map/, /live/ and /api/ to STACK_URL (default :8097)
 mod/build.sh                 # the jar, website included
 cd mod/test && docker compose up -d --wait   # a test server with it, the site on localhost:8111
-BASE_URL=http://localhost:8111 npx playwright test    # Chromium, Firefox, phone
+BASE_URL=http://localhost:8111 npx playwright test    # Chromium, Firefox, phone (8113 for NeoForge)
 ```
 
 The tests stand in for the stream with made-up players, so they pass against any running copy
@@ -51,11 +75,12 @@ LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVER
 
 ## Releasing
 
-1. Bump `version` in `mod/fabric.mod.json` (and the `minecraft` range if the game changed).
-2. `mod/build.sh`, then try the jar on the test server.
-3. `gh release create v<version> mod/build/jar/live-stats-<version>.jar --title "Live Stats <version>" --notes "..."`:
-   the release carries the jar alone.
-4. Point the showcase's Download button (`showcase/index.html`) at the new jar
-   (`releases/download/v<version>/live-stats-<version>.jar`), push, and `git pull` on the homelab.
-5. Upload the same jar to Modrinth and CurseForge (Fabric, server and client, the Minecraft
-   version it was built against).
+1. Bump `version` in `mod/fabric/fabric.mod.json` (and the `minecraft` range if the game changed).
+2. `mod/build.sh`, then try both jars on their test servers.
+3. `gh release create v<version> mod/build/jar/fabric/live-stats-fabric-<version>.jar mod/build/jar/neoforge/live-stats-neoforge-<version>.jar --title "Live Stats <version>" --notes "..."`:
+   the release carries the two jars alone.
+4. Point the showcase's two Download buttons (`showcase/index.html`) at the new jars
+   (`releases/download/v<version>/live-stats-<loader>-<version>.jar`), push, and `git pull` on the homelab.
+5. `scripts/modrinth.py version <version>`: one Modrinth version per loader (`<version>+fabric`,
+   `<version>+neoforge`). CurseForge the same by hand (server and client, the Minecraft version
+   it was built against).

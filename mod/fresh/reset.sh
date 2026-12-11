@@ -11,6 +11,6 @@ if [[ -d data ]]; then
     -exec rm -rf {} +
 fi
 rm -rf mods && mkdir mods
-jar=$(ls -t ../build/jar/live-stats-*.jar | head -1)
+jar=$(ls -t ../build/jar/fabric/live-stats-fabric-*.jar | head -1)
 cp "$jar" mods/
 echo "Fresh: $(basename "$jar"). Start with: docker compose up -d --wait"

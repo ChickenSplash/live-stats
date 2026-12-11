@@ -2,6 +2,7 @@ package dev.chickensplash.livestats;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.chickensplash.livestats.site.Reply;
 import java.io.IOException;
@@ -18,8 +19,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -27,6 +26,7 @@ import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
@@ -70,28 +70,35 @@ final class Chat {
         this.nameOf = nameOf;
     }
 
-    /** At start-up, before the server exists: the events and the command. */
-    void register() {
-        ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
-            // /me comes through here as well as below: only plain chat is the player's own words.
-            if (!params.chatType().is(ChatType.CHAT)) return;
-            JsonObject json = new JsonObject();
-            json.addProperty("kind", "chat");
-            json.addProperty("uuid", sender.getUUID().toString());
-            json.addProperty("name", sender.getGameProfile().name());
-            json.addProperty("text", message.signedContent());
-            send(json);
-        });
-        // /say and /me, as the game words them.
-        ServerMessageEvents.COMMAND_MESSAGE.register((message, source, params) -> game(params.decorate(message.decoratedContent())));
+    /** A player's chat message going out to everyone (from PlayerListMixin). */
+    void chat(PlayerChatMessage message, ServerPlayer sender, ChatType.Bound params) {
+        // /me comes through here as well as below: only plain chat is the player's own words.
+        if (!params.chatType().is(ChatType.CHAT)) return;
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", "chat");
+        json.addProperty("uuid", sender.getUUID().toString());
+        json.addProperty("name", sender.getGameProfile().name());
+        json.addProperty("text", message.signedContent());
+        send(json);
+    }
+
+    /** /say and /me, as the game words them (from PlayerListMixin). */
+    void command(PlayerChatMessage message, ChatType.Bound params) {
+        game(params.decorate(message.decoratedContent()));
+    }
+
+    /** What the game itself says: joins, deaths, advancements (from PlayerListMixin). */
+    void system(Component message, boolean overlay) {
         // Overlays are the line above the hotbar, not chat.
-        ServerMessageEvents.GAME_MESSAGE.register((server, message, overlay) -> {
-            if (!overlay && !relaying) game(message);
-        });
-        CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(
+        if (!overlay && !relaying) game(message);
+    }
+
+    /** /web and /web signout, registered by the loader's command event. */
+    void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
             Commands.literal("web")
                 .executes(command -> link(command.getSource()))
-                .then(Commands.literal("signout").executes(command -> signOut(command.getSource())))));
+                .then(Commands.literal("signout").executes(command -> signOut(command.getSource()))));
     }
 
     void start(MinecraftServer server) {

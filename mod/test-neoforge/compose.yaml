@@ -1,0 +1,26 @@
+# A throwaway NeoForge server for trying the NeoForge build: flat world, offline mode, nothing forwarded.
+#   ../build.sh && docker compose up -d --wait
+#   open http://localhost:8113 (the website, served by the mod)
+# Its data/libraries is also where build.sh finds NeoForge to compile against, so start it once
+# (or after changing NEOFORGE_VERSION) before building.
+name: live-stats-test-neoforge
+services:
+  mc:
+    image: itzg/minecraft-server:java25
+    container_name: live-stats-test-neoforge
+    ports:
+      - "127.0.0.1:8113:8101/tcp"
+      - "127.0.0.1:25597:25565/tcp"
+    environment:
+      EULA: "TRUE"
+      TYPE: NEOFORGE
+      VERSION: "26.4"
+      NEOFORGE_VERSION: "26.4.0.19-beta"
+      ONLINE_MODE: "false"
+      LEVEL_TYPE: "minecraft:flat"
+      VIEW_DISTANCE: "4"
+      MEMORY: 2G
+      LIVE_STATS_SECRET: test-secret
+    volumes:
+      - ./data:/data
+      - ../build/jar/neoforge:/mods:ro

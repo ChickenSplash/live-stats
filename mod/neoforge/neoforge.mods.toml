@@ -1,0 +1,29 @@
+# NeoForge's metadata for the mod; build.sh fills in ${version} and ${minecraft} from fabric/fabric.mod.json.
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-or-later"
+issueTrackerURL="https://github.com/ChickenSplash/live-stats/issues"
+
+[[mods]]
+modId="live_stats"
+version="${version}"
+displayName="Live Stats"
+authors="ChickenSplash"
+description='''A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.'''
+displayURL="https://github.com/ChickenSplash/live-stats"
+iconFile="assets/live-stats/icon.png"
+
+[[mixins]]
+config="live-stats.mixins.json"
+
+[[dependencies.live_stats]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft}"
+side="BOTH"
+
+[[dependencies.live_stats]]
+modId="bluemap"
+type="optional"
+versionRange="[0,)"
+side="SERVER"

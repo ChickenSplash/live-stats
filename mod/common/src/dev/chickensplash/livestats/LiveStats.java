@@ -30,9 +30,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
-import net.fabricmc.api.DedicatedServerModInitializer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,8 +54,13 @@ import org.slf4j.LoggerFactory;
  * off. Alongside, once a second, how the server is coping ({@link Perf}), and as it happens,
  * what's said in chat, which the site can add to ({@link Chat}), and the statistics of named
  * mobs ({@link Mobs}).
+ *
+ * <p>The same on Fabric and NeoForge: each loader's entry point (in the fabric and neoforge
+ * folders) makes one with its {@link Platform} and passes on the server's start and stop, entities
+ * loading and the command registration. Everything else comes through this mod's own mixins,
+ * which call the static hooks below.
  */
-public final class LiveStats implements DedicatedServerModInitializer {
+public final class LiveStats {
     static final Logger LOG = LoggerFactory.getLogger("live-stats");
     private static final int DEFAULT_PORT = 8101;
     private static volatile int sitePort = DEFAULT_PORT;
@@ -85,39 +92,85 @@ public final class LiveStats implements DedicatedServerModInitializer {
     private Perf perf;
     private boolean perfFailed;
     private final Chat chat = new Chat(this::publishNow, this::nameOf);
+    private static volatile Platform platform;
+    private static volatile LiveStats instance;
 
-    @Override
-    public void onInitializeServer() {
-        // Mob statistics start before the worlds load, so every named mob loading is seen.
-        Mobs.register();
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> Mobs.start(server, this::nameOf));
-        ServerLifecycleEvents.SERVER_STARTED.register(this::start);
-        // /reload and /datapack enable|disable: the Mods page lists the data packs again.
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
-            Site listening = site;
-            if (listening == null || assets == null) return;
-            try {
-                listening.datapacks(Datapacks.list(server, assets.folder().resolve("datapacks")));
-            } catch (RuntimeException e) {
-                LOG.warn("Could not list the data packs again: {}", e.toString());
-            }
-        });
-        ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> Mobs.saveNow());
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            stop();
-            stopSite();
-            Mobs.stop();
-        });
-        chat.register();
-        // The last moment a player's counters can be read: after this they're only on disk.
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            ServerPlayer player = handler.getPlayer();
-            server.execute(() -> guarded(() -> {
-                JsonObject updates = new JsonObject();
-                observe(player, leavingEvents, updates);
-                updates.entrySet().forEach(entry -> leavingUpdates.add(entry.getKey(), entry.getValue()));
-            }));
-        });
+    /** Once, from the loader's entry point on a dedicated server. */
+    public LiveStats(Platform loader) {
+        platform = loader;
+        instance = this;
+        LOG.info("Live stats on {}", loader.name());
+    }
+
+    static Platform platform() {
+        return platform;
+    }
+
+    /** Before the worlds load: mob statistics start here, so every named mob loading is seen. */
+    public void starting(MinecraftServer server) {
+        Mobs.start(server, this::nameOf);
+    }
+
+    /** The server is up: the stats, the clock and the website start. */
+    public void started(MinecraftServer server) {
+        start(server);
+    }
+
+    public void stopping() {
+        stop();
+        stopSite();
+        Mobs.stop();
+    }
+
+    /** From the loader's command event. */
+    public void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        chat.register(dispatcher);
+    }
+
+    // The hooks this mod's own mixins call (PlayerListMixin, MinecraftServerMixin), on the server thread.
+
+    public static void chatMessage(PlayerChatMessage message, ServerPlayer sender, ChatType.Bound params) {
+        LiveStats mod = instance;
+        if (mod != null) mod.chat.chat(message, sender, params);
+    }
+
+    public static void commandMessage(PlayerChatMessage message, ChatType.Bound params) {
+        LiveStats mod = instance;
+        if (mod != null) mod.chat.command(message, params);
+    }
+
+    public static void systemMessage(Component message, boolean overlay) {
+        LiveStats mod = instance;
+        if (mod != null) mod.chat.system(message, overlay);
+    }
+
+    /** After the game saves the world: named mobs save with it. */
+    public static void saved() {
+        Mobs.saveNow();
+    }
+
+    /** After /reload and /datapack enable|disable: the Mods page lists the data packs again. */
+    public static void reloaded(MinecraftServer server) {
+        LiveStats mod = instance;
+        if (mod == null) return;
+        Site listening = mod.site;
+        if (listening == null || mod.assets == null) return;
+        try {
+            listening.datapacks(Datapacks.list(server, mod.assets.folder().resolve("datapacks")));
+        } catch (RuntimeException e) {
+            LOG.warn("Could not list the data packs again: {}", e.toString());
+        }
+    }
+
+    /** A player leaving: the last moment their counters can be read, after this they're only on disk. */
+    public static void leaving(MinecraftServer server, ServerPlayer player) {
+        LiveStats mod = instance;
+        if (mod == null) return;
+        server.execute(() -> mod.guarded(() -> {
+            JsonObject updates = new JsonObject();
+            mod.observe(player, mod.leavingEvents, updates);
+            updates.entrySet().forEach(entry -> mod.leavingUpdates.add(entry.getKey(), entry.getValue()));
+        }));
     }
 
     private void start(MinecraftServer server) {
@@ -188,7 +241,7 @@ public final class LiveStats implements DedicatedServerModInitializer {
             chat.siteUrl(() -> settings.values().get("url").getAsString());
             site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),
                 settings, Chat.secret(server), BlueMap.route(server));
-            site.mods(Mods.list(assets.folder().resolve("mods")));
+            site.mods(Mods.list(platform, assets.folder().resolve("mods")));
             site.datapacks(Datapacks.list(server, assets.folder().resolve("datapacks")));
             site.start(port);
             assets.start();

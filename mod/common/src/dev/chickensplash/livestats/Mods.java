@@ -13,16 +13,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.fabricmc.loader.api.metadata.ModOrigin;
-import net.fabricmc.loader.api.metadata.Person;
 
 /**
  * The mods this server runs, for the site's Mods page: the jars in its mods folder, not the
- * libraries nested inside them (Fabric API alone has dozens) nor the game, Java and Fabric Loader
- * themselves. Read once at start, as mods only change with a restart. Each mod's icon is copied
+ * libraries nested inside them (Fabric API alone has dozens) nor the game, Java and the loader
+ * themselves, which the {@link Platform} leaves out. Read once at start, as mods only change with a restart. Each mod's icon is copied
  * out of its jar into the site's data folder (mods/&lt;id&gt;.png), so the mirror has them too.
  */
 final class Mods {
@@ -34,33 +29,27 @@ final class Mods {
     private Mods() {}
 
     /** Every mod, by name, as the site shows them; icons written into iconDir. */
-    static JsonArray list(Path iconDir) {
-        List<ModContainer> mods = FabricLoader.getInstance().getAllMods().stream()
-            .filter(mod -> mod.getContainingMod().isEmpty())
-            .filter(mod -> !mod.getMetadata().getType().equals("builtin"))
-            // Fabric Loader comes from a jar of its own, not as "builtin" like the game and Java.
-            .filter(mod -> !mod.getMetadata().getId().equals("fabricloader"))
-            .filter(mod -> mod.getOrigin().getKind() == ModOrigin.Kind.PATH)
-            .filter(mod -> ID.matcher(mod.getMetadata().getId()).matches())
-            .sorted(Comparator.comparing(mod -> mod.getMetadata().getName().toLowerCase()))
+    static JsonArray list(Platform platform, Path iconDir) {
+        List<Platform.Mod> mods = platform.mods().stream()
+            .filter(mod -> ID.matcher(mod.id()).matches())
+            .sorted(Comparator.comparing(mod -> mod.name().toLowerCase()))
             .toList();
         Set<String> icons = new HashSet<>();
         JsonArray list = new JsonArray();
-        for (ModContainer mod : mods) {
-            ModMetadata meta = mod.getMetadata();
+        for (Platform.Mod mod : mods) {
             JsonObject entry = new JsonObject();
-            entry.addProperty("id", meta.getId());
-            entry.addProperty("name", clean(meta.getName(), 60));
-            entry.addProperty("version", clean(meta.getVersion().getFriendlyString(), 60));
-            entry.addProperty("description", clean(meta.getDescription(), DESCRIPTION));
+            entry.addProperty("id", mod.id());
+            entry.addProperty("name", clean(mod.name(), 60));
+            entry.addProperty("version", clean(mod.version(), 60));
+            entry.addProperty("description", clean(mod.description(), DESCRIPTION));
             JsonArray authors = new JsonArray();
-            meta.getAuthors().stream().map(Person::getName).map(name -> clean(name, 60)).filter(name -> !name.isEmpty()).limit(5).forEach(authors::add);
+            mod.authors().stream().map(name -> clean(name, 60)).filter(name -> !name.isEmpty()).limit(5).forEach(authors::add);
             entry.add("authors", authors);
-            link(meta).ifPresent(url -> entry.addProperty("url", url));
-            entry.addProperty("environment", meta.getEnvironment().name().toLowerCase());
+            link(mod.links()).ifPresent(url -> entry.addProperty("url", url));
+            entry.addProperty("environment", mod.environment());
             if (copyIcon(mod, iconDir)) {
                 entry.addProperty("icon", true);
-                icons.add(meta.getId() + ".png");
+                icons.add(mod.id() + ".png");
             }
             list.add(entry);
         }
@@ -74,22 +63,17 @@ final class Mods {
         return cleaned.length() > max ? cleaned.substring(0, max - 1).trim() + "…" : cleaned;
     }
 
-    /** Its homepage, or failing that where its source is, if either is a web address. */
-    private static Optional<String> link(ModMetadata meta) {
-        for (String key : Arrays.asList("homepage", "sources")) {
-            Optional<String> url = meta.getContact().get(key).map(String::trim).filter(u -> LINK.matcher(u).matches());
-            if (url.isPresent()) return url;
-        }
-        return Optional.empty();
+    /** The first of its links (its homepage, then where its source is) that is a web address. */
+    private static Optional<String> link(List<String> links) {
+        return links.stream().filter(u -> u != null).map(String::trim).filter(u -> LINK.matcher(u).matches()).findFirst();
     }
 
     /** Copies the mod's icon out of its jar, rewriting it only when it has changed. */
-    private static boolean copyIcon(ModContainer mod, Path dir) {
-        String id = mod.getMetadata().getId();
+    private static boolean copyIcon(Platform.Mod mod, Path dir) {
+        String id = mod.id();
         try {
-            Optional<Path> source = mod.getMetadata().getIconPath(64).flatMap(mod::findPath).filter(Files::isRegularFile);
-            if (source.isEmpty() || Files.size(source.get()) > ICON_BYTES) return false;
-            byte[] bytes = Files.readAllBytes(source.get());
+            byte[] bytes = mod.icon() == null ? null : mod.icon().read();
+            if (bytes == null || bytes.length > ICON_BYTES) return false;
             // Only PNGs, which is all Fabric allows anyway.
             if (bytes.length < 8 || bytes[0] != (byte) 0x89 || bytes[1] != 'P' || bytes[2] != 'N' || bytes[3] != 'G') return false;
             Path target = dir.resolve(id + ".png");

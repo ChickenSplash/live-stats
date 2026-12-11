@@ -4,11 +4,15 @@ The user-facing summary is in the [README](../README.md). This is the detail: wh
 
 ## Stack
 
-- `mod/`: the server-side Fabric mod. The game half reads statistics, inventories, chat, named
-  mobs and performance out of the server; the website half (`mod/src/.../site/`, which never
-  touches the game) serves the app, a Server-Sent Events stream, the history (SQLite) and the
-  chat, on the JDK's own HTTP server. In a game client the same jar only adds an Export icons
-  button (`mod/client/`).
+- `mod/`: the server-side mod, for Fabric and NeoForge from one codebase. Nearly all of it is
+  `mod/common/`, which only uses the game itself: the game half reads statistics, inventories,
+  chat, named mobs and performance out of the server (chat, players leaving, saves and data pack
+  reloads through the mod's own mixins, so both loaders see the same); the website half
+  (`mod/common/src/.../site/`, which never touches the game) serves the app, a Server-Sent Events
+  stream, the history (SQLite) and the chat, on the JDK's own HTTP server. `mod/fabric/` and
+  `mod/neoforge/` are each loader's entry points: they pass on the server starting and stopping,
+  entities loading, command registration, and list the installed mods (`Platform`). In a game
+  client the same jar only adds an Export icons button (`mod/common/client/`).
 - The app: React 19 + TypeScript, Vite, Tailwind CSS 4, React Router, TanStack Query, built into
   the jar.
 - The mirror (`Dockerfile`): the same site package on its own, read-only, from copies it takes
@@ -71,11 +75,12 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   (checked again on every save, `/api/chat/settings`). `/api/site` gives them to the page with
   whether there's a map and whether this is the mirror.
 - **Mods** (`Mods.java`, `/api/mods`): the mods the server runs, listed once at start: the jars
-  in its `mods/` folder (not the libraries nested inside them, nor the game, Java and Fabric
-  Loader), with name, version, description, authors and homepage. Each one's icon is copied out
+  in its `mods/` folder (not the libraries nested inside them, nor the game, Java and the
+  loader), with name, version, description, authors and homepage. Each one's icon is copied out
   of its jar to `cache/mods/<id>.png` (served at `/data/mods/`), so the mirror has them too, and
   the list goes in the mirror's copy. Which mods players need is the operators' call (above): a
-  mod's own `environment` says `*` for nearly everything, whether a client needs it or not.
+  mod's own `environment` says `*` for nearly everything, whether a client needs it or not
+  (NeoForge mods don't say, so they're all `universal`).
 - **Data packs** (`Datapacks.java`, also in `/api/mods`): every pack in the world's `datapacks`
   folder, enabled or not, and the game's own optional packs that are on (not vanilla, nor the
   packs mods bring), from the game's pack list, at start and after each `/reload` or `/datapack`
@@ -98,7 +103,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
 ### Icons
 
 Only a game client can draw items, so icons are an optional extra step. The same jar in a
-client's `mods/` (it needs Fabric API there) adds an **Export icons** button at the bottom of the pause menu
+client's `mods/` (on Fabric it needs Fabric API there) adds an **Export icons** button at the bottom of the pause menu
 (items can only be drawn with a world loaded; any world or server will do). That draws every
 item a page of 48 at a time on black and then white, photographs both, works out each pixel's
 colour and transparency from the pair, and saves `live-stats-icons/<namespace>/<item>.png` in the
@@ -185,7 +190,7 @@ row.
 
 The game keeps statistics for players only. The mod keeps them for every living thing with a
 custom name too (`Mobs.java`), in the same layout and worked out the same way, through mixins
-on the game's own code (`mod/src/.../mixin/`, the mod's first):
+on the game's own code (`mod/common/src/.../mixin/`, the mod's first):
 
 - **Which mobs:** noticed when they come into the world (`ServerEntityEvents.ENTITY_LOAD`: a
   chunk loading, a spawn) or are named while in it (`Entity.setCustomName`). Only a mob in a

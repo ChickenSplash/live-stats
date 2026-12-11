@@ -26,4 +26,4 @@ services:
       LIVE_STATS_SECRET: test-secret
     volumes:
       - ./data:/data
-      - ../build/jar:/mods:ro
+      - ../build/jar/fabric:/mods:ro

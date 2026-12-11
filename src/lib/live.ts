@@ -200,7 +200,7 @@ function merge(stats: Player['stats'], changes: Player['stats']) {
 }
 
 /**
- * The site's stream (mod/src/.../site/Site.java): a snapshot of every player, then joins, leaves and
+ * The site's stream (mod/common/src/.../site/Site.java): a snapshot of every player, then joins, leaves and
  * each second's changed numbers and inventory slots as the live-stats mod (mod/) in the Minecraft server sees them,
  * the feed rows those make, the chat, and "offline" when the server goes away.
  */

@@ -18,7 +18,7 @@ Nothing else to install or pay for: no separate website hosting, no database. It
 
 ## How to set it up
 
-1. Put this mod and [Fabric API](https://modrinth.com/mod/fabric-api) in your server's `mods` folder.
+1. Put this mod in your server's `mods` folder: on Fabric, with [Fabric API](https://modrinth.com/mod/fabric-api); on NeoForge, on its own.
 2. Start the server.
 3. Open **http://localhost:8101** in a browser on the same computer. From other devices at home, use the server's address instead of `localhost`.
 4. To let friends see it from their homes, port forward **8101** on your router.

@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -27,7 +26,7 @@ final class BlueMap {
     static MapRoute route(MinecraftServer server) {
         String set = System.getenv("LIVE_STATS_BLUEMAP");
         if (set != null && !set.isBlank()) return set.strip().equals("off") ? null : MapRoute.proxy(set.strip());
-        if (!FabricLoader.getInstance().isModLoaded("bluemap")) return null;
+        if (!LiveStats.platform().loaded("bluemap")) return null;
         int port = 8100;
         try {
             String conf = Files.readString(server.getFile("config/bluemap/webserver.conf"));
