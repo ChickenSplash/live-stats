@@ -265,16 +265,16 @@ function Composer({ online }: { online: boolean }) {
           Send
         </button>
       </div>
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
-        {send.isError ? (
-          <span role="alert" className="text-redstone">
-            {send.error.message}
-          </span>
-        ) : (
-          <span>Shows in game as [web] &lt;{player.name}&gt;</span>
-        )}
-        {text.length > MAX_LENGTH - 40 && <span className="num ml-auto font-normal">{MAX_LENGTH - text.length} left</span>}
-      </p>
+      {(send.isError || text.length > MAX_LENGTH - 40) && (
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
+          {send.isError && (
+            <span role="alert" className="text-redstone">
+              {send.error.message}
+            </span>
+          )}
+          {text.length > MAX_LENGTH - 40 && <span className="num ml-auto font-normal">{MAX_LENGTH - text.length} left</span>}
+        </p>
+      )}
     </form>
   )
 }
