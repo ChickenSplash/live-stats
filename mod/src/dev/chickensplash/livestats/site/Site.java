@@ -609,7 +609,9 @@ public final class Site {
                 else Http.status(exchange, 404);
             } else if (path.startsWith("/data/")) {
                 Http.secure(exchange, Http.APP_POLICY);
-                web.file(exchange, data, path.substring(6), "public, max-age=3600");
+                // JSON here (assets.json and the like) is read by a fixed name and changes after a game update
+                // or a new icon export, so browsers check it each time (a 304 when unchanged). Icons carry a ?v= of their own.
+                web.file(exchange, data, path.substring(6), path.endsWith(".json") ? "no-cache" : "public, max-age=3600");
             } else if (path.equals("/healthz")) {
                 Http.send(exchange, 200, "text/plain", "ok\n".getBytes(StandardCharsets.UTF_8), false);
             } else {

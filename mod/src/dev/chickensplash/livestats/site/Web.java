@@ -119,7 +119,26 @@ final class Web {
             return;
         }
         exchange.getResponseHeaders().set("Cache-Control", cacheControl);
+        // An ETag from size and time, so a browser checking its copy gets a 304 rather than the file again.
+        String tag = "\"" + Long.toHexString(Files.size(file)) + "-" + Long.toHexString(Files.getLastModifiedTime(file).toMillis()) + "\"";
+        exchange.getResponseHeaders().set("ETag", tag);
+        if (matches(exchange.getRequestHeaders().getFirst("If-None-Match"), tag)) {
+            exchange.sendResponseHeaders(304, -1);
+            exchange.close();
+            return;
+        }
         stream(exchange, file, type(file.toString()), null);
+    }
+
+    /** Whether If-None-Match names this tag: a list, maybe weak (Cloudflare weakens tags when it compresses), or "*". */
+    static boolean matches(String ifNoneMatch, String tag) {
+        if (ifNoneMatch == null) return false;
+        for (String one : ifNoneMatch.split(",")) {
+            String t = one.strip();
+            if (t.startsWith("W/")) t = t.substring(2);
+            if (t.equals(tag) || t.equals("*")) return true;
+        }
+        return false;
     }
 
     /** Sends a file as it is on disk, encoding (such as gzip) said if given. */
