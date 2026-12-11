@@ -280,7 +280,7 @@ final class ExportScreen extends Screen {
 
     /** A steady grey, with the strip the icons are drawn on black or white: no panorama, no blur. */
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, width, height, GREY);
         if (step == Step.DONE) return;
         // The strip in GUI units, rounded up so it covers every window pixel the corners check.
@@ -289,7 +289,7 @@ final class ExportScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         if (step == Step.DONE) {
             String message = failure != null ? "Export failed: " + failure : "Exported " + written + " icons to " + out;
             String next = failure != null ? "Press Escape." : "Copy the live-stats-icons folder into the server's config/live-stats folder, then press Escape.";

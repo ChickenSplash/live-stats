@@ -27,7 +27,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.Stats;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
@@ -246,7 +245,7 @@ public final class Mobs {
         if (failed || entity.isPassenger() || (dx == 0 && dy == 0 && dz == 0) || !(entity instanceof LivingEntity living)) return;
         try {
             if (living.isSwimming()) mob.add(CUSTOM, SWIM, cm(dx * dx + dy * dy + dz * dz));
-            else if (living.isEyeInFluid(FluidTags.WATER)) mob.add(CUSTOM, WALK_UNDER_WATER, cm(dx * dx + dy * dy + dz * dz));
+            else if (living.isUnderWater()) mob.add(CUSTOM, WALK_UNDER_WATER, cm(dx * dx + dy * dy + dz * dz));
             else if (living.isInWater()) mob.add(CUSTOM, WALK_ON_WATER, cm(dx * dx + dz * dz));
             else if (living.onClimbable()) {
                 if (dy > 0) mob.add(CUSTOM, CLIMB, Math.round(dy * 100.0));

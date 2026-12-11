@@ -14,7 +14,7 @@ final class Texts {
     /** A line of text as runs of one style each: {"text", "colour" if any, "italic" if so}. */
     static JsonArray runs(Component component) {
         JsonArray runs = new JsonArray();
-        component.visit((style, text) -> {
+        component.visitUnbounded((style, text) -> {
             if (text.isEmpty()) return Optional.empty();
             String colour = style.getColor() == null ? null : String.format("#%06x", style.getColor().getValue() & 0xFFFFFF);
             JsonObject last = runs.isEmpty() ? null : runs.get(runs.size() - 1).getAsJsonObject();

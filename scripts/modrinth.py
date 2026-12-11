@@ -11,6 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 API = 'https://api.modrinth.com/v2'
 SLUG = 'live-stats'
 FABRIC_API = 'P7dR8mSH'
+# The Minecraft version the jar is for, from fabric.mod.json's range ("~26.4" -> "26.4").
+MINECRAFT = json.loads((ROOT / 'mod/fabric.mod.json').read_text())['depends']['minecraft'].lstrip('~^>=')
 TOKEN = next(l.split('=', 1)[1].strip() for l in (ROOT / '.env').read_text().splitlines() if l.startswith('MODRINTH_TOKEN='))
 
 
@@ -67,7 +69,7 @@ def version(number):
     data = {
         'name': f'Live Stats {number}', 'version_number': number, 'changelog': notes,
         'dependencies': [{'project_id': FABRIC_API, 'dependency_type': 'required'}],
-        'game_versions': ['26.3'], 'version_type': 'release', 'loaders': ['fabric'], 'featured': True,
+        'game_versions': [MINECRAFT], 'version_type': 'release', 'loaders': ['fabric'], 'featured': True,
         'project_id': call('GET', f'/project/{SLUG}')['id'], 'file_parts': ['jar'], 'primary_file': 'jar',
     }
     boundary = uuid.uuid4().hex

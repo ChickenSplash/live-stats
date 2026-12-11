@@ -15,7 +15,7 @@ services:
     environment:
       EULA: "TRUE"
       TYPE: FABRIC
-      VERSION: "26.3"
+      VERSION: "26.4"
       FABRIC_LOADER_VERSION: "0.20.1"
       MODRINTH_PROJECTS: "fabric-api,carpet,lithium,bluemap"
       ONLINE_MODE: "false"

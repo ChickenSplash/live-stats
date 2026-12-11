@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "live-stats",
-  "version": "3.2.6",
+  "version": "3.3.0",
   "name": "Live Stats",
   "description": "A website for your Minecraft server, served by the server itself: every player's statistics live, history and graphs, the chat both ways (with /web), named mobs, how the server is coping, and BlueMap if it's there. In a game client it only adds an Export icons button to the pause menu.",
   "license": "GPL-3.0-or-later",
@@ -20,7 +20,7 @@
   "jars": [{ "file": "META-INF/jars/sqlite-jdbc.jar" }],
   "depends": {
     "fabricloader": ">=0.16",
-    "minecraft": "~26.3",
+    "minecraft": "~26.4",
     "fabric-api": "*",
     "java": ">=25"
   },

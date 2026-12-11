@@ -13,9 +13,12 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
-data=${1:-$HOME/Games/EEG-Season-8/data}
+data=$(realpath "${1:-$HOME/Games/EEG-Season-8/data}")
 prism=$HOME/.local/share/PrismLauncher
-client=${2:-$prism/libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar}
+# The Minecraft version comes from the server's own jars: the newest in versions/, and only that one
+# goes on the classpath (a server keeps the old version's folder after an update).
+mc=$(ls "$data/versions" | sort -V | tail -1)
+client=${2:-$prism/libraries/com/mojang/minecraft/$mc/minecraft-$mc-client.jar}
 version=$(grep -oP '"version":\s*"\K[^"]+' "$here/fabric.mod.json")
 sqlite_version=3.55.0.0
 
@@ -56,7 +59,7 @@ unzip -qq -j "$(ls "$data"/mods/fabric-api-*.jar | head -1)" 'META-INF/jars/fabr
   'META-INF/jars/fabric-networking-api-v1-*.jar' 'META-INF/jars/fabric-message-api-v1-*.jar' \
   'META-INF/jars/fabric-command-api-v2-*.jar' -d "$b/api"
 mkdir -p "$b/api/client"
-unzip -qq -j "$(ls "$prism"/instances/*/minecraft/mods/fabric-api-*.jar | head -1)" 'META-INF/jars/fabric-api-base-*.jar' \
+unzip -qq -j "$(ls "$prism"/instances/*/minecraft/mods/fabric-api-*+"$mc".jar | head -1)" 'META-INF/jars/fabric-api-base-*.jar' \
   'META-INF/jars/fabric-screen-api-v1-*.jar' -d "$b/api/client"
 
 # Docker Desktop only shares some folders, so the client's jars go through the build folder.
@@ -66,7 +69,7 @@ find "$prism/libraries" -name '*.jar' \
   -exec cp -t "$b/lib" {} +
 
 docker run --rm \
-  -v "$here:/mod" -v "$data/versions:/mc/versions:ro" -v "$data/libraries:/mc/libraries:ro" \
+  -v "$here:/mod" -v "$data/versions/$mc:/mc/versions/$mc:ro" -v "$data/libraries:/mc/libraries:ro" \
   eclipse-temurin:25-jdk sh -euc '
     # Mixin and the installer tools bundle their own old copies of Gson, which would shadow the one the game uses.
     cp=$(find /mc/versions /mc/libraries /mod/build/api -maxdepth 20 -name "*.jar" -not -path "/mod/build/api/client/*" \
