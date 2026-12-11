@@ -10,6 +10,15 @@ app built by npm into the jar and SQLite (`sqlite-jdbc`, the common platforms' n
 only) nested inside, giving `mod/build/jar/live-stats-<version>.jar`. It needs Fabric API. After
 a Minecraft update, rebuild against the new server and try it on the test server first.
 
+### After a Minecraft update
+
+1. Set `VERSION` in `mod/test/compose.yaml`, move the old jar out of `mod/build/jar` (the test server copies that folder into its `mods/`) and start the test server once, so it fetches the new game jars.
+2. Make sure the Prism instance for the new version has its Fabric API jar (the client half compiles against it) and has been launched once, so Prism has the client jar.
+3. `mod/build.sh mod/test/data`: the Minecraft version is the newest folder in that server's `versions/`, and only it goes on the classpath.
+4. Unobfuscated jars make API changes easy to find: unzip the class from the server or client jar into `mod/build/peek/` and run `javap` on it in the `eclipse-temurin:25-jdk` image (no JDK on this PC). Deprecations fail the build (`-Werror`).
+
+26.3 to 26.4 needed: `Component.visit(consumer, style)` to `visitUnbounded`, `isEyeInFluid(FluidTags.WATER)` to `isUnderWater()`, and the screen methods `extractBackground`/`extractRenderState` lost their mouse and partial-tick arguments.
+
 The settings (environment variables and `site.json`) are in the [README](../README.md#configuration).
 
 The test server (`mod/test`) is a flat world in offline mode with Carpet for fake players,
