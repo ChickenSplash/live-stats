@@ -1,0 +1,68 @@
+# Publishing a GitHub release uploads its two jars to Modrinth and CurseForge, one version per
+# loader (<version>+fabric, <version>+neoforge), with the release notes as the changelog.
+# Nothing is built here: the jars are the ones attached to the release (mod/build.sh needs a
+# Minecraft server's jars, so it runs locally). Secrets: MODRINTH_TOKEN (Modrinth PAT with Create
+# versions, Read projects, Read versions) and CURSEFORGE_TOKEN (CurseForge author API token).
+name: Publish to Modrinth and CurseForge
+
+on:
+  release:
+    types: [published]
+  # Re-run for an existing release by hand (Actions tab), e.g. after a failed upload.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v3.4.2
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - loader: fabric
+            name: Fabric
+            dependencies: fabric-api(required){modrinth:P7dR8mSH}{curseforge:306612}
+          - loader: neoforge
+            name: NeoForge
+            dependencies: ""
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Fetch the release's jar and notes
+        run: |
+          version="${TAG#v}"
+          mkdir dist
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "live-stats-${{ matrix.loader }}-$version.jar" -D dist
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body > dist/changelog.md
+          # The Minecraft version the jar is for, from fabric.mod.json's range ("~26.4" -> "26.4").
+          mc=$(jq -r '.depends.minecraft' mod/fabric/fabric.mod.json | sed 's/^[~^>=]*//')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "MINECRAFT=$mc" >> "$GITHUB_ENV"
+
+      - uses: Kir-Antipov/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          modrinth-id: GfUCSoKA
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: 1870899
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: dist/live-stats-${{ matrix.loader }}-*.jar
+          name: Live Stats ${{ env.VERSION }} (${{ matrix.name }})
+          version: ${{ env.VERSION }}+${{ matrix.loader }}
+          version-type: release
+          changelog-file: dist/changelog.md
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ env.MINECRAFT }}
+          version-resolver: exact
+          dependencies: ${{ matrix.dependencies }}
+          retry-attempts: 2

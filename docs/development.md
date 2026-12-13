@@ -78,9 +78,11 @@ LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVER
 1. Bump `version` in `mod/fabric/fabric.mod.json` (and the `minecraft` range if the game changed).
 2. `mod/build.sh`, then try both jars on their test servers.
 3. `gh release create v<version> mod/build/jar/fabric/live-stats-fabric-<version>.jar mod/build/jar/neoforge/live-stats-neoforge-<version>.jar --title "Live Stats <version>" --notes "..."`:
-   the release carries the two jars alone.
+   the release carries the two jars alone. Publishing it runs `.github/workflows/publish.yml`, which
+   uploads each jar to Modrinth and CurseForge (`<version>+fabric`, `<version>+neoforge`, the notes as
+   the changelog). Check it in the Actions tab; a failed run can be started again there for the same tag.
+   Secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are set on the repo (`gh secret set`).
 4. Point the showcase's two Download buttons (`showcase/index.html`) at the new jars
    (`releases/download/v<version>/live-stats-<loader>-<version>.jar`), push, and `git pull` on the homelab.
-5. `scripts/modrinth.py version <version>`: one Modrinth version per loader (`<version>+fabric`,
-   `<version>+neoforge`). CurseForge the same by hand (server and client, the Minecraft version
-   it was built against).
+5. `scripts/modrinth.py page` only when the Modrinth page text (`docs/modrinth.md`) changes. The
+   CurseForge description is edited on its site.
