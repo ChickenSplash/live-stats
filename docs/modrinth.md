@@ -1,6 +1,6 @@
 **Give your Minecraft server its own website.** Everyone can see who's online, who's played the most, what's in their inventory and what's been happening, updating live as you play.
 
-### 🌐 [See the website and screenshots](https://live-stats.chickensplash.dpdns.org)
+### 🌐 [See the website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)
 
 ## What you get
 
@@ -41,6 +41,6 @@ Sign in with `/web` as an operator and open **Settings** on the website to set y
 
 ## More
 
-- [Website and screenshots](https://live-stats.chickensplash.dpdns.org)
+- [Website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)
 - [Full documentation and source code](https://github.com/ChickenSplash/live-stats)
 - [Report a problem or ask a question](https://github.com/ChickenSplash/live-stats/issues)

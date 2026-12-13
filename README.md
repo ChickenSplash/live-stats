@@ -3,6 +3,8 @@
 A website for your Minecraft server, served by the server itself. Drop one jar in `mods/` and
 every player's statistics are on a web page, updating every second.
 
+**[See the website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)**
+
 - **Live statistics** for every player who has ever joined, with leaderboards and records
 - **Inventories** laid out as in the game, with the game's own tooltips
 - **History**: graphs of any statistic over time, and a live activity feed
@@ -85,6 +87,7 @@ whitelist.
 
 ## More
 
+- [Website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)
 - [How it works](docs/how-it-works.md): where every number comes from, each page, named mobs
 - [Development](docs/development.md): building the jar, the test server, releasing
 - [The EEG deployment](docs/eeg.md): a homelab mirror that keeps the site up while the server is off
