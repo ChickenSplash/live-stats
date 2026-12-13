@@ -123,12 +123,14 @@ pack() {
   cp -r "$here/common/assets" "$here/common/live-stats.mixins.json" "$dir/"
 }
 pack fabric
-cp "$here/fabric/fabric.mod.json" "$b/pack/fabric/"
+# Each jar carries its loader in its version (3.4.1+fabric, 3.4.1+neoforge), as the Modrinth versions
+# do, so CurseForge's duplicate check doesn't take the NeoForge jar for a copy of the Fabric one.
+sed "s/\"version\": \"$version\"/\"version\": \"$version+fabric\"/" "$here/fabric/fabric.mod.json" > "$b/pack/fabric/fabric.mod.json"
 mkdir -p "$b/pack/fabric/META-INF/jars" && cp "$b/sqlite-fabric.jar" "$b/pack/fabric/META-INF/jars/sqlite-jdbc.jar"
 
 pack neoforge
 mkdir -p "$b/pack/neoforge/META-INF/jarjar"
-sed -e "s/\${version}/$version/" -e "s/\${minecraft}/$neo_range/" "$here/neoforge/neoforge.mods.toml" > "$b/pack/neoforge/META-INF/neoforge.mods.toml"
+sed -e "s/\${version}/$version+neoforge/" -e "s/\${minecraft}/$neo_range/" "$here/neoforge/neoforge.mods.toml" > "$b/pack/neoforge/META-INF/neoforge.mods.toml"
 cp "$b/sqlite-neoforge.jar" "$b/pack/neoforge/META-INF/jarjar/sqlite-jdbc.jar"
 cat > "$b/pack/neoforge/META-INF/jarjar/metadata.json" <<EOF
 {"jars": [{"identifier": {"group": "org.xerial", "artifact": "sqlite-jdbc"},
