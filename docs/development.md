@@ -82,7 +82,7 @@ LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVER
    uploads each jar to Modrinth and CurseForge (`<version>+fabric`, `<version>+neoforge`, the notes as
    the changelog). Check it in the Actions tab; a failed run can be started again there for the same tag.
    Secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are set on the repo (`gh secret set`).
-4. Point the showcase's two Download buttons (`showcase/index.html`) at the new jars
-   (`releases/download/v<version>/live-stats-<loader>-<version>.jar`), push, and `git pull` on the homelab.
+4. Nothing to change on the showcase: its Download button opens the latest release. After a showcase
+   edit, push and `git pull` on the homelab.
 5. `scripts/modrinth.py page` only when the Modrinth page text (`docs/modrinth.md`) changes. The
    CurseForge description is edited on its site.
