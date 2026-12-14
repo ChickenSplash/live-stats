@@ -57,8 +57,8 @@ def page():
              ('chat', 'Chat', 'The game\'s chat on the site; sign in with /web to write back.'),
              ('mods', 'Mods', 'The server\'s mods and data packs, and which ones players need.')]
     for i, (name, title, about) in enumerate(shots):
-        query = urllib.parse.urlencode({'ext': 'png', 'featured': str(i == 0).lower(), 'title': title, 'description': about, 'ordering': i})
-        call('POST', f'/project/{pid}/gallery?{query}', (ROOT / f'showcase/shots/{name}.png').read_bytes(), 'image/png')
+        query = urllib.parse.urlencode({'ext': 'webp', 'featured': str(i == 0).lower(), 'title': title, 'description': about, 'ordering': i})
+        call('POST', f'/project/{pid}/gallery?{query}', (ROOT / f'showcase/shots/{name}.webp').read_bytes(), 'image/webp')
         print(f'page: gallery {title}')
 
 

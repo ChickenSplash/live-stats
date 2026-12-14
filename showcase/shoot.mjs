@@ -2,9 +2,10 @@
 // The stream and the site's settings are stood in for; names, icons and mods come from the site
 // being shot, so run it against the test server (mod/test):
 //
-//   node showcase/shoot.mjs [base url, default http://localhost:8111]   →   showcase/shots/*.png
+//   node showcase/shoot.mjs [base url, default http://localhost:8111]   →   showcase/shots/*.webp (lossless, via ImageMagick)
 import { chromium } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
 
 const base = process.argv[2] ?? 'http://localhost:8111'
 const out = new URL('./shots/', import.meta.url).pathname
@@ -125,7 +126,10 @@ async function shoot(name, path, { width = 1440, height = 900, full = false, bef
   await page.waitForLoadState('networkidle')
   if (before) await before(page)
   await page.waitForTimeout(1500) // fonts, icons and the flash of new numbers settle
+  // Playwright only writes PNG or JPEG; keep the PNG only long enough to make a lossless WebP (never JPEG).
   await page.screenshot({ path: `${out}${name}.png`, fullPage: full })
+  execFileSync('magick', [`${out}${name}.png`, '-define', 'webp:lossless=true', '-define', 'webp:method=6', `${out}${name}.webp`])
+  rmSync(`${out}${name}.png`)
   await page.close()
   console.log(name)
 }

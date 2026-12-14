@@ -1,5 +1,7 @@
 **Give your Minecraft server its own website.** Everyone can see who's online, who's played the most, what's in their inventory and what's been happening, updating live as you play.
 
+![The overview page: server totals, players online now, and records](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/overview.webp)
+
 ### 🌐 [See the website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)
 
 ## What you get
@@ -18,10 +20,11 @@ Nothing else to install or pay for: no separate website hosting, no database. It
 
 ## How to set it up
 
-1. Put this mod in your server's `mods` folder: on Fabric, with [Fabric API](https://modrinth.com/mod/fabric-api); on NeoForge, on its own.
+1. Put this mod in your server's `mods` folder.
 2. Start the server.
-3. Open **http://localhost:8101** in a browser on the same computer. From other devices at home, use the server's address instead of `localhost`.
-4. To let friends see it from their homes, port forward **8101** on your router.
+3. Open **http://localhost:8101** in a browser on the same computer.
+4. Type `/web` in game to login to the website. Step by step process to set up Mojang assets (see below).
+5. To let friends see it from their homes, port forward **8101**.
 
 Players don't need to install anything.
 
@@ -39,8 +42,32 @@ Sign in with `/web` as an operator and open **Settings** on the website to set y
 - **Your data stays on your server.** It's saved in your world folder, so your normal world backups include it. The only outside connection is to Mojang, for player skins.
 - Works over plain `http://`. For extra safety on shared networks, you can put it behind HTTPS ([how](https://github.com/ChickenSplash/live-stats#https)).
 
+## Screenshots
+
+**Every inventory, as the game draws it**
+
+![A player's page with their inventory and a sword's tooltip](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/inventory.webp)
+
+**Leaderboards for every statistic**
+
+![The Mined leaderboard](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/leaderboards.webp)
+
+**The chat, from anywhere**
+
+![The chat page](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/chat.webp)
+
+**See lag before players do**
+
+![The performance page with live tick times](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/performance.webp)
+
+**What to install to join**
+
+![The mods page](https://raw.githubusercontent.com/ChickenSplash/live-stats/main/showcase/shots/mods.webp)
+
 ## More
 
 - [Website and screenshots](https://minecraft-mods.chickensplash.dpdns.org/live-stats/)
 - [Full documentation and source code](https://github.com/ChickenSplash/live-stats)
 - [Report a problem or ask a question](https://github.com/ChickenSplash/live-stats/issues)
+
+A lot more tracking and settings to come!

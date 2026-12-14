@@ -84,5 +84,7 @@ LIVE_STATS_UPSTREAM=host.docker.internal:8111 LIVE_STATS_SECRET=test-secret EVER
    Secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are set on the repo (`gh secret set`).
 4. Nothing to change on the showcase: its Download button opens the latest release. After a showcase
    edit, push and `git pull` on the homelab.
-5. `scripts/modrinth.py page` only when the Modrinth page text (`docs/modrinth.md`) changes. The
-   CurseForge description is edited on its site.
+5. `scripts/modrinth.py page` only when the page text (`docs/modrinth.md`) changes. CurseForge has no
+   API for its description: paste the same file there (Markdown mode). Its pictures load from
+   `raw.githubusercontent.com/.../main/showcase/shots/*.webp`, so renaming or deleting a shot breaks
+   both pages until they're updated.
