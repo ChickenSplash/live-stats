@@ -74,7 +74,7 @@ live-stats mod: game half ──→ site half: state, history,  ──→  nginx
   only a player signed in with `/web` who is an operator on the server gets the site's settings
   (checked again on every save, `/api/chat/settings`). `/api/site` gives them to the page with
   whether there's a map and whether this is the mirror.
-- **Mods** (`Mods.java`, `/api/mods`): the mods the server runs, listed once at start: the jars
+- **Mods** (`Mods.java`, `/api/mods`): the Minecraft version and the mods the server runs, listed once at start: the jars
   in its `mods/` folder (not the libraries nested inside them, nor the game, Java and the
   loader), with name, version, description, authors and homepage. Each one's icon is copied out
   of its jar to `cache/mods/<id>.png` (served at `/data/mods/`), so the mirror has them too, and

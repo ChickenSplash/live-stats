@@ -48,7 +48,7 @@ import org.slf4j.LoggerFactory;
  *   GET  /api/perf           ?from=&to=&step= → how the server coped, in buckets of step minutes
  *   GET  /api/uptime         ?from=&to=&step= → seconds running and paused, in buckets
  *   GET  /api/site           the settings, and whether there's a map and whether this is the mirror
- *   GET  /api/mods           { mods, datapacks } the server runs (icons at /data/mods/&lt;id&gt;.png
+ *   GET  /api/mods           { minecraft, mods, datapacks } the server runs (icons at /data/mods/&lt;id&gt;.png
  *                            and /data/datapacks/&lt;key&gt;.png)
  *   GET  /api/chat           ?before=&limit= → older chat lines
  *   GET  /api/chat/me        who this browser is signed in as, whether it can write, whether they're an operator
@@ -107,6 +107,8 @@ public final class Site {
     private Map<String, JsonObject> mobs = new LinkedHashMap<>();
     /** The mods the server runs, as the mod listed them at start (or the copy had them). */
     private JsonArray mods = new JsonArray();
+    /** The Minecraft version the server runs; empty until the mod says (or in an older mirror copy). */
+    private String minecraft = "";
     /** The server's data packs, as the mod last listed them (or the copy had them). */
     private JsonArray datapacks = new JsonArray();
     private boolean online;
@@ -145,8 +147,9 @@ public final class Site {
         return new Settings(file);
     }
 
-    /** For the mod: the mods the server runs, listed once at start. */
-    public synchronized void mods(JsonArray list) {
+    /** For the mod: the game version and mods the server runs, listed once at start. */
+    public synchronized void mods(String minecraft, JsonArray list) {
+        this.minecraft = minecraft;
         mods = list.deepCopy();
     }
 
@@ -506,6 +509,7 @@ public final class Site {
         s.add("mobs", mobList);
         s.add("settings", settings.values());
         s.addProperty("map", map != null && map.available());
+        s.addProperty("minecraft", minecraft);
         s.add("mods", mods.deepCopy());
         s.add("datapacks", datapacks.deepCopy());
         return s;
@@ -551,6 +555,7 @@ public final class Site {
             }
             mobs = nextMobs;
             mirroredMap = state.has("map") && state.get("map").getAsBoolean();
+            minecraft = state.has("minecraft") ? state.get("minecraft").getAsString() : "";
             mods = state.has("mods") && state.get("mods").isJsonArray() ? state.getAsJsonArray("mods") : new JsonArray();
             datapacks = state.has("datapacks") && state.get("datapacks").isJsonArray() ? state.getAsJsonArray("datapacks") : new JsonArray();
             online = false;
@@ -688,6 +693,7 @@ public final class Site {
             case "mods" -> {
                 JsonObject result = new JsonObject();
                 synchronized (this) {
+                    result.addProperty("minecraft", minecraft);
                     result.add("mods", mods.deepCopy());
                     result.add("datapacks", datapacks.deepCopy());
                 }

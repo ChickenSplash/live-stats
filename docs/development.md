@@ -32,10 +32,12 @@ After a Minecraft update, rebuild against the new servers and try both on their 
 
 ### After a Minecraft update
 
-1. Set `VERSION` in `mod/test/compose.yaml` (and `VERSION` plus `NEOFORGE_VERSION` in `mod/test-neoforge/compose.yaml`), move the old jars out of `mod/build/jar` (each test server copies its loader's folder into its `mods/`) and start both test servers once, so they fetch the new game jars.
-2. Make sure the Prism instance for the new version has its Fabric API jar (the client half compiles against it) and has been launched once, so Prism has the client jar.
+1. Set `VERSION` in `mod/test/compose.yaml` (and `VERSION` plus `NEOFORGE_VERSION` in `mod/test-neoforge/compose.yaml`), move the old jars out of `mod/build/jar` (each test server copies its loader's folder into its `mods/`) and start both test servers once, so they fetch the new game jars. Then move the old version's folders out of `mod/test-neoforge/data/libraries/net/neoforged/{neoforge,minecraft-server-patched}`, or both versions end up on the classpath.
+2. Make sure the Prism instance for the new version has its Fabric API jar (the client half compiles against it) and has been launched once, so Prism has the client jar (or download it from Mojang's version manifest and pass it as `build.sh`'s second argument).
 3. `mod/build.sh mod/test/data`: the Minecraft version is the newest folder in that server's `versions/`, and only it goes on the classpath.
 4. Unobfuscated jars make API changes easy to find: unzip the class from the server or client jar into `mod/build/peek/` and run `javap` on it in the `eclipse-temurin:25-jdk` image (no JDK on this PC). Deprecations fail the build (`-Werror`).
+
+26.4 to 26.4.1 needed no code changes, and the jar built against 26.4.1 also runs on 26.4 (both loaders tried).
 
 26.3 to 26.4 needed: `Component.visit(consumer, style)` to `visitUnbounded`, `isEyeInFluid(FluidTags.WATER)` to `isUnderWater()`, and the screen methods `extractBackground`/`extractRenderState` lost their mouse and partial-tick arguments.
 

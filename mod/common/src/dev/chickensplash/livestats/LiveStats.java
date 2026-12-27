@@ -241,7 +241,7 @@ public final class LiveStats {
             chat.siteUrl(() -> settings.values().get("url").getAsString());
             site = new Site(game, server.getWorldPath(LevelResource.ROOT).resolve("live-stats"), assets.folder(),
                 settings, Chat.secret(server), BlueMap.route(server));
-            site.mods(Mods.list(platform, assets.folder().resolve("mods")));
+            site.mods(server.getServerVersion(), Mods.list(platform, assets.folder().resolve("mods")));
             site.datapacks(Datapacks.list(server, assets.folder().resolve("datapacks")));
             site.start(port);
             assets.start();

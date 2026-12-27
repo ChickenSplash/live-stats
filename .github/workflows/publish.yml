@@ -46,13 +46,14 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "live-stats-${{ matrix.loader }}-$version.jar" -D dist
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body > dist/changelog.md
           # The Minecraft versions the jar is for: fabric.mod.json's range ("~26.4" -> "26.4"), widened
-          # to every release Mojang has made in it ("26.4,26.4.1"), so point releases are listed too.
+          # to every release Mojang has made in it (26.4 and 26.4.1), so point releases are listed too.
           range=$(jq -r '.depends.minecraft' mod/fabric/fabric.mod.json | sed 's/^[~^>=]*//')
           mc=$(curl -fsSL https://piston-meta.mojang.com/mc/game/version_manifest_v2.json \
-            | jq -r --arg r "$range" '[.versions[] | select(.type == "release" and (.id == $r or (.id | startswith($r + ".")))) | .id] | reverse | join(",")')
+            | jq -r --arg r "$range" '[.versions[] | select(.type == "release" and (.id == $r or (.id | startswith($r + ".")))) | .id] | reverse | join("\n")')
           [ -n "$mc" ] || mc=$range
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "MINECRAFT=$mc" >> "$GITHUB_ENV"
+          # One per line: mc-publish does not split a comma list, and then finds no version at all.
+          { echo "MINECRAFT<<END"; echo "$mc"; echo END; } >> "$GITHUB_ENV"
 
       - uses: Kir-Antipov/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
         with:

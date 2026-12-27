@@ -785,10 +785,11 @@ const MODS = [
 test('the mods page lists what the server runs, what players need and what they might like', async ({ page }) => {
   await page.unroute('/api/site')
   await serveSite(page, { needed: ['voicechat'], clientMods: [{ name: 'Sodium', url: 'https://modrinth.com/mod/sodium', note: 'More frames' }] })
-  await page.route('/api/mods', (route) => route.fulfill({ json: { mods: MODS } }))
+  await page.route('/api/mods', (route) => route.fulfill({ json: { minecraft: '26.4.1', mods: MODS } }))
   await serve(page, stream([steve]))
   await page.goto('/')
   await go(page, 'Mods')
+  await expect(page.getByText('Minecraft 26.4.1', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Lithium' })).toBeVisible()
   const voice = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Simple Voice Chat' }) })
   await expect(voice.getByText('Needed in your game')).toBeVisible()
@@ -813,6 +814,8 @@ test('the mods page lists the data packs below the mods, those switched off mark
   await expect(page.getByRole('heading', { name: 'Data packs' })).toBeVisible()
   const discs = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'eeg_discs' }) })
   await expect(discs.getByText('EEG custom music discs')).toBeVisible()
+  // A server that hasn't said its game version shows none.
+  await expect(page.getByText(/^Minecraft \d/)).toHaveCount(0)
   await expect(discs.getByText('Switched off')).toHaveCount(0)
   const old = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'old_pack' }) })
   await expect(old.getByText('Switched off')).toBeVisible()

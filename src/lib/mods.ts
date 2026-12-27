@@ -35,12 +35,17 @@ export type Datapack = {
 const fetchMods = async () => {
   const response = await fetch('/api/mods')
   if (!response.ok) throw new Error(`mods: ${response.status}`)
-  const body = (await response.json()) as { mods: ServerMod[]; datapacks?: Datapack[] }
-  return { mods: body.mods, datapacks: body.datapacks ?? [] }
+  const body = (await response.json()) as { minecraft?: string; mods: ServerMod[]; datapacks?: Datapack[] }
+  return { minecraft: body.minecraft ?? '', mods: body.mods, datapacks: body.datapacks ?? [] }
 }
 
 export function useMods() {
   return useQuery({ queryKey: ['mods'], queryFn: fetchMods, staleTime: 10 * 60_000, select: (data) => data.mods })
+}
+
+/** The Minecraft version the server runs, empty when it hasn't said. */
+export function useGameVersion() {
+  return useQuery({ queryKey: ['mods'], queryFn: fetchMods, staleTime: 10 * 60_000, select: (data) => data.minecraft })
 }
 
 export function useDatapacks() {

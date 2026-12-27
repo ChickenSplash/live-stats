@@ -11,13 +11,13 @@ every player's statistics are on a web page, updating every second.
 - **Chat both ways**: read the game's chat on the site; players sign in with `/web` to write back
 - **Named mobs**: statistics for every name-tagged mob, kept like a player's
 - **Performance**: tick rate, tick time, CPU, memory, entities and uptime, live and over 90 days
-- **Mods page**: the server's mods and data packs, and which ones players need
+- **Mods page**: the server's game version, mods and data packs, and which ones players need
 - **BlueMap**, if it's installed, on the same site
 - No database to set up, no web server, no second program: it's all in the jar
 
 ## Requirements
 
-- Minecraft **26.4** with either
+- Minecraft **26.4** or **26.4.1** with either
   - Fabric Loader 0.16 or later and [Fabric API](https://modrinth.com/mod/fabric-api), or
   - NeoForge (26.4 builds)
 - Java 25

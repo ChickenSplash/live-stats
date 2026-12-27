@@ -1,16 +1,18 @@
 import { Icon } from '../components/Icon'
 import { Notice, PageTitle, Section } from '../components/Section'
-import { datapackIcon, modIcon, useDatapacks, useMods, type Datapack, type ServerMod } from '../lib/mods'
+import { datapackIcon, modIcon, useDatapacks, useGameVersion, useMods, type Datapack, type ServerMod } from '../lib/mods'
 import { useSite, type ClientMod } from '../lib/site'
 
 /**
  * The mods the server runs, as the live-stats mod found them at start, with those players need
  * in their own game too marked (an operator says which, on the Settings page), then any mods the
- * operators recommend for players' own games. Below the mods, the server's data packs.
+ * operators recommend for players' own games. Beside the title, the game version the server
+ * runs. Below the mods, the server's data packs.
  */
 export function ModsPage() {
   const { data: mods, isPending, isError } = useMods()
   const { data: datapacks } = useDatapacks()
+  const { data: minecraft } = useGameVersion()
   const site = useSite().data
   const needed = new Set(site?.needed ?? [])
   const recommended = site?.clientMods ?? []
@@ -34,7 +36,17 @@ export function ModsPage() {
 
   return (
     <>
-      <PageTitle title="Mods" aside={mods && mods.length > 0 && <span className="text-sm text-faint">{mods.length} on the server</span>} />
+      <PageTitle
+        title="Mods"
+        aside={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-faint">
+            {minecraft && (
+              <span className="border border-grass-dim bg-grass-dim/25 px-2 py-0.5 text-grass">Minecraft {minecraft}</span>
+            )}
+            {mods && mods.length > 0 && <span>{mods.length} on the server</span>}
+          </div>
+        }
+      />
       {forPlayers.length > 0 && (
         <div className="panel flex flex-col gap-2 border-grass-dim p-4">
           <p className="pixel text-lg">To play here</p>
